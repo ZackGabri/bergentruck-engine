@@ -15,6 +15,7 @@ use crate::search::threads::SearchThread;
 mod bench;
 mod nn;
 mod options;
+mod pgn_reader;
 mod search;
 mod transposition_table;
 
