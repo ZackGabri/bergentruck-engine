@@ -86,6 +86,7 @@ dependencies = [
  "bindgen",
  "cc",
  "minstant",
+ "pgn-reader",
  "rand",
  "shakmaty",
  "shakmaty-syzygy",
