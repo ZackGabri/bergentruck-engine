@@ -55,6 +55,10 @@ fn main() -> Result<(), anyhow::Error> {
                 pgn_reader::cli::pack_files(args);
                 return Ok(());
             }
+            ["packpgns", args @ ..] => {
+                pgn_reader::cli::pack_files(args);
+                return Ok(());
+            }
             ["quit", ..] => return Ok(()),
             _ => {}
         };
