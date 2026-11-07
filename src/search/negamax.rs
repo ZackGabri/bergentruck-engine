@@ -5,6 +5,7 @@ use shakmaty::{Chess, Move, MoveList, Position};
 
 use crate::nn::network;
 use crate::search::repetition::RepetitionTable;
+use crate::nn::twm::TWMNet;
 use crate::search::{MATE_SCORE, MATE_THRESHOLD, MAX_PLY};
 use crate::transposition_table::{self, TTBound, TTEntry};
 
@@ -123,6 +124,7 @@ pub struct Negamax {
     killer_move_table: [KillerMoves; MAX_PLY],
     accumulators: Box<[[network::Accumulator; 2]; MAX_PLY]>,
 
+    twm_net: TWMNet,
     pub max_hard_nodes: Option<u64>, // maximum number of nodes to search
     pub hard_deadline: Option<minstant::Instant>, // deadline for the search to stop at
     pub stop: Arc<AtomicBool>,
@@ -142,6 +144,8 @@ impl Negamax {
             killer_move_table: [KillerMoves::default(); MAX_PLY],
             accumulators: Box::new([[network::Accumulator::default(); 2]; MAX_PLY]),
 
+            twm_net: TWMNet::import("checkpoints/test-50.net")
+                .expect("failed to load TWM checkpoint checkpoints/test-50.net"),
             max_hard_nodes: None,
             hard_deadline: None,
             stop: Arc::default(),
@@ -651,9 +655,78 @@ impl Negamax {
     }
 
     #[inline(always)]
-    fn static_eval(&mut self, position: &Chess, ply: usize) -> i32 {
+    fn gravity(entry: &mut i32, bonus: i32) {
+        let clamped_bonus = bonus.clamp(-MAX_HISTORY, MAX_HISTORY);
+
+        *entry += clamped_bonus - *entry * clamped_bonus.abs() / MAX_HISTORY;
+    }
+
+    #[inline(always)]
+    fn update_history(&mut self, color: shakmaty::Color, mov: &Move, bonus: i32) {
+        let from = mov.from().unwrap() as usize;
+        let to = mov.to() as usize;
+
+        let entry = &mut self.quiet_history[color as usize][from][to];
+        Self::gravity(entry, bonus);
+    }
+
+    #[inline(always)]
+    fn update_cont_history(&mut self, color: shakmaty::Color, ply: usize, mov: &Move, bonus: i32) {
+        let cur_piece = mov.role() as usize - 1;
+        let cur_to = mov.to() as usize;
+        let color = color as usize;
+
+        for (i, &offset) in CONT_HISTORY_PLIES.iter().enumerate() {
+            if ply < offset {
+                continue;
+            }
+
+            let Some(prev) = self.stack[ply - offset].mov else {
+                continue;
+            };
+
+            let prev_piece = prev.role() as usize - 1;
+            let prev_to = prev.to() as usize;
+
+            let entry = &mut self.cont_history[i][color][prev_piece][prev_to][cur_piece][cur_to];
+            Self::gravity(entry, bonus);
+        }
+    }
+
+    #[inline(always)]
+    fn history_score(&self, turn: usize, ply: usize, mov: &Move) -> i32 {
+        let from = mov.from().unwrap() as usize;
+        let to = mov.to() as usize;
+        let cur_piece = mov.role() as usize - 1;
+
+        let mut score = self.quiet_history[turn][from][to];
+
+        for (i, &offset) in CONT_HISTORY_PLIES.iter().enumerate() {
+            if ply < offset {
+                continue;
+            }
+
+            let Some(prev) = self.stack[ply - offset].mov else {
+                continue;
+            };
+
+            let prev_piece = prev.role() as usize - 1;
+            let prev_to = prev.to() as usize;
+
+            score += self.cont_history[i][turn][prev_piece][prev_to][cur_piece][to];
+        }
+
+        score
+    }
+
+    #[inline(always)]
+    fn static_eval(&mut self, position: &Chess, _ply: usize) -> i32 {
         // super::eval::evaluate(position)
-        network::evaluate(&self.accumulators[ply], position.turn())
+        // network::evaluate(&self.accumulators[ply], position.turn())
+        self.twm_net.reset();
+        let eval = self.twm_net.evaluate_twm_net(position);
+        self.twm_net.reset();
+        eval
     }
 
     pub fn has_reached_limit(&self) -> bool {
