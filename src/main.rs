@@ -7,11 +7,11 @@ use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Position};
 
 use crate::nn::data;
+use crate::nn::twm::TWMNet;
 use crate::options::EngineOptions;
 use crate::search::SearchOptions;
 use crate::search::repetition::RepetitionTable;
 use crate::search::threads::SearchThread;
-use crate::nn::twm::TWMNet;
 
 mod bench;
 mod nn;
@@ -291,7 +291,7 @@ fn main() -> Result<(), anyhow::Error> {
             ["test", ..] => {
                 for i in 1..=50 {
                     let path = format!("checkpoints/test-{}.net", i);
-                    
+
                     match TWMNet::import(&path) {
                         Ok(mut twm_net) => {
                             println!("Successfully loaded: {}", path);
