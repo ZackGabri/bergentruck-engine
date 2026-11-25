@@ -436,6 +436,7 @@ impl Negamax {
                     let history_score = self.quiet_history[turn as usize]
                         [mov.from().unwrap() as usize][mov.to() as usize];
                     if history_score < -MAX_HISTORY / 512 {
+<<<<<<< HEAD
                         continue;
                     }
                 }
