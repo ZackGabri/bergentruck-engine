@@ -433,10 +433,10 @@ impl Negamax {
                 // History leaf pruning
                 let new_depth = depth.saturating_sub(lmr_reduction + 1);
                 if new_depth == 0 && !pv_node && !in_check && is_quiet && quiets_tried.len() >= 5 {
-                    let history_score = self.quiet_history[turn as usize]
-                        [mov.from().unwrap() as usize][mov.to() as usize];
+                    let history_score = self.history_score(position.turn() as usize, ply, &mov);
                     let threshold = -MAX_HISTORY * (improving as i32 + 1) / 128;
                     if history_score < threshold {
+                        // println!("Pruning move {mov} | history: {history_score} < {threshold} THRESHOLD");
                         continue;
                     }
                 }
@@ -444,7 +444,7 @@ impl Negamax {
                 // Perform zero-window search (ZWS) on non-PV nodes
                 score = -self.negamax(
                     &position,
-                    new_depth,
+                    depth.saturating_sub(lmr_reduction + 1),
                     ply + 1,
                     -alpha - 1,
                     -alpha,
