@@ -400,6 +400,16 @@ impl Negamax {
                         continue;
                     }
                 }
+                
+                // History pruning
+                if is_quiet {
+                    let history = self.history_score(position.turn() as usize, ply, &mov);
+                    let threshold = -4346 * 32 * (depth as i32) / 1024;
+                    if history < threshold {
+                        // println!("Pruning moves: {mov}. History {history} < Threshold: {threshold}");
+                        continue;
+                    }
+                }
             }
 
             let mut position = position.clone();
