@@ -35,6 +35,7 @@ Bergentruck uses [shakmaty crate](https://crates.io/crates/Shakmaty) for board r
     - Move loop pruning
         - Late move pruning (LMP)
         - Static exchange evaluation (SEE) pruning
+        - History pruning
     - Principal variation search (PVS)
     - Late move reductions (LMR)
 - Quiescence search (fail-soft)
