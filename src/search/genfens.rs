@@ -2,37 +2,70 @@ use anyhow::{Context, bail};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use shakmaty::fen::{Epd, Fen};
-use shakmaty::{CastlingMode, Chess, EnPassantMode, Position};
+use shakmaty::{
+    Board, CastlingMode, Chess, EnPassantMode, File, FromSetup, Position, Rank, Setup, Square,
+};
 use std::fs;
 use std::time::Instant;
 
 pub const BASE_MOVES: usize = 6;
 pub const MAX_RANDOM_MOVES: usize = 4;
 const MAX_ACCEPTED_SCORE: i32 = 2000;
-const VALIDATION_DEPTH: usize = crate::bench::BENCH_DEPTH - 1;
+const VALIDATION_DEPTH: usize = 9;
 
 pub fn generate_fens(
     n: usize,
     seed: u64,
     book_path: Option<&str>,
-    _extra: Option<&str>,
+    extra: Vec<&str>,
 ) -> anyhow::Result<()> {
     let start_time = Instant::now();
-    let starts = match book_path {
-        Some(path) => load_book(path)?,
-        None => vec![Chess::default()],
-    };
 
-    let offset = (seed & u64::from(u32::MAX)) as usize % starts.len();
     let mut rng = StdRng::seed_from_u64(seed);
-    let mut book_index = offset;
+    let chess960 = extra.contains(&"chess960") || extra.contains(&"Chess960");
+    let dfrc = extra.contains(&"dfrc") || extra.contains(&"DFRC");
+
+    let book = book_path.and_then(|p| load_book(p, chess960 || dfrc).ok());
+
+    let mut book_index = match &book {
+        Some(starts) => (seed & u64::from(u32::MAX)) as usize % starts.len(),
+        None => 0,
+    };
     let mut accepted = 0;
 
     while accepted < n {
-        let start = &starts[book_index];
-        book_index = (book_index + 1) % starts.len();
+        let start = match &book {
+            Some(starts) => {
+                let s = starts[book_index].clone();
+                book_index = (book_index + 1) % starts.len();
+                s
+            }
+            None if chess960 || dfrc => {
+                // random chess960 position
+                let mut board = Board::chess960(rng.random_range(0..960));
 
-        let Some((position, _move_count)) = generate_candidate(start, &mut rng) else {
+                // replace Black's back rank with another random position
+                if dfrc {
+                    let black_src = Board::chess960(rng.random_range(0..960));
+                    for file in File::ALL {
+                        let sq = Square::from_coords(file, Rank::Eighth);
+                        match black_src.piece_at(sq) {
+                            Some(piece) => board.set_piece_at(sq, piece),
+                            None => board.discard_piece_at(sq),
+                        }
+                    }
+                }
+
+                let mut setup = Setup::empty();
+                setup.castling_rights = board.rooks();
+                setup.board = board;
+
+                Chess::from_setup(setup, CastlingMode::Chess960)?
+            }
+            None => Chess::default(),
+        };
+
+        let Some((position, _move_count)) = generate_candidate(&start, &mut rng) else {
             continue;
         };
 
@@ -94,7 +127,7 @@ fn score_is_acceptable(score: i32) -> bool {
 
 pub fn parse_genfens_args<'a>(
     tokens: &'a [&str],
-) -> anyhow::Result<(usize, u64, Option<&'a str>, Option<String>)> {
+) -> anyhow::Result<(usize, u64, Option<&'a str>, Vec<&'a str>)> {
     let n = tokens
         .first()
         .context("genfens requires a position count N")?
@@ -127,14 +160,18 @@ pub fn parse_genfens_args<'a>(
         .iter()
         .copied()
         .take_while(|token| token != &"quit")
-        .collect::<Vec<_>>()
-        .join(" ");
-    let extra = (!extra.is_empty()).then_some(extra);
+        .collect::<Vec<_>>();
 
     Ok((n, seed, book_path.copied(), extra))
 }
 
-fn load_book(path: &str) -> anyhow::Result<Vec<Chess>> {
+fn load_book(path: &str, chess960: bool) -> anyhow::Result<Vec<Chess>> {
+    let castling_mode = if chess960 {
+        CastlingMode::Chess960
+    } else {
+        CastlingMode::Standard
+    };
+
     let contents = fs::read_to_string(path)
         .with_context(|| format!("failed to read genfens book `{path}`"))?;
     let mut positions = Vec::new();
@@ -162,13 +199,12 @@ fn load_book(path: &str) -> anyhow::Result<Vec<Chess>> {
                     line_number + 1
                 )
             })?;
-            fen.into_position::<Chess>(CastlingMode::Standard)
-                .with_context(|| {
-                    format!(
-                        "invalid chess position in genfens book `{path}` at line {}",
-                        line_number + 1
-                    )
-                })?
+            fen.into_position::<Chess>(castling_mode).with_context(|| {
+                format!(
+                    "invalid chess position in genfens book `{path}` at line {}",
+                    line_number + 1
+                )
+            })?
         } else {
             let epd = fields[..4].join(" ").parse::<Epd>().with_context(|| {
                 format!(
@@ -176,13 +212,12 @@ fn load_book(path: &str) -> anyhow::Result<Vec<Chess>> {
                     line_number + 1
                 )
             })?;
-            epd.into_position::<Chess>(CastlingMode::Standard)
-                .with_context(|| {
-                    format!(
-                        "invalid chess position in genfens book `{path}` at line {}",
-                        line_number + 1
-                    )
-                })?
+            epd.into_position::<Chess>(castling_mode).with_context(|| {
+                format!(
+                    "invalid chess position in genfens book `{path}` at line {}",
+                    line_number + 1
+                )
+            })?
         };
 
         positions.push(position);

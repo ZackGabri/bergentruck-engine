@@ -47,7 +47,7 @@ fn main() -> Result<(), anyhow::Error> {
             ["aspiration" | "aspirations", ..] => return bench::bench_windows(),
             ["genfens", args @ ..] => {
                 let (n, seed, book_path, extra) = search::genfens::parse_genfens_args(args)?;
-                search::genfens::generate_fens(n, seed, book_path, extra.as_deref())?;
+                search::genfens::generate_fens(n, seed, book_path, extra)?;
                 return Ok(());
             }
             ["quit", ..] => return Ok(()),
