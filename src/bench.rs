@@ -242,8 +242,20 @@ pub fn speedtest(iterations: Option<usize>) -> anyhow::Result<()> {
     crate::transposition_table::resize();
 
     println!("--------------------------------");
-    let average = results.iter().sum::<u64>() / iterations as u64;
-    println!("Average speed: {average} nps");
+    let mean = results.iter().sum::<u64>() as f64 / iterations as f64;
+
+    // Sample variance
+    let variance = results
+        .iter()
+        .map(|&x| {
+            let diff = x as f64 - mean;
+            diff * diff
+        })
+        .sum::<f64>()
+        / (iterations as f64 - 1.0);
+    let stdev = variance.sqrt();
+
+    println!("Average speed: {} +/- {} nps (95% CI)", mean as u64, (2.0 * stdev) as u64);
 
     Ok(())
 }

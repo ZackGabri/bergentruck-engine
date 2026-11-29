@@ -27,18 +27,26 @@ Bergentruck uses [shakmaty crate](https://crates.io/crates/Shakmaty) for board r
 - Iterative deepening
 - Negamax with Alpha-beta Pruning (fail-soft)
     - General heuristics: Improving
-    - Reverse futility pruning (RFP)
-    - Null move pruning (NMP)
-    - Late move pruning (LMP)
+    - Whole node pruning
+        - Razoring
+        - Reverse futility pruning (RFP)
+        - Null move pruning (NMP)
     - Internal iterative reduction (IIR)
+    - Move loop pruning
+        - Late move pruning (LMP)
+        - Static exchange evaluation (SEE) pruning
     - Principal variation search (PVS)
-        - SEE Pruning
     - Late move reductions (LMR)
 - Quiescence search (fail-soft)
     - SEE pruning
-- Transposition table (replacement scheme: always replace)
+- Transposition table (with age, depth and flag based replacement scheme)
 
-- Move ordering: Hash move, MVV-LVA, killer moves, quiet history moves
+- Move ordering: 
+    - Hash move
+    - MVV-LVA 
+    - SEE
+    - Killer moves
+    - Quiet moves: Quiet history + 2-ply continuation history (conthist)
 - Time management: Hard and soft time management
 
 ### Evaluation

@@ -268,7 +268,7 @@ impl Negamax {
             if depth <= 7 && !pv_node {
                 let margin = 322 * (depth as i32);
                 if static_eval + margin < alpha {
-                    let razor_score = self.quiescence(position, &mut alpha, beta, ply,false);
+                    let razor_score = self.quiescence(position, &mut alpha, beta, ply, false);
                     if razor_score <= alpha {
                         return razor_score;
                     }
