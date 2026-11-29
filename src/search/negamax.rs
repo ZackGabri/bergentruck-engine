@@ -9,7 +9,7 @@ use crate::search::{MATE_SCORE, MATE_THRESHOLD, MAX_PLY};
 use crate::transposition_table::{self, TTBound, TTEntry};
 
 const MAX_HISTORY: i32 = 16_384;
-const CONT_HISTORY_PLIES: [usize; 2] = [1, 2];
+const CONT_HISTORY_PLIES: [usize; 3] = [1, 2, 4];
 const CONT_HISTORY_SIZE: usize = CONT_HISTORY_PLIES.len();
 
 pub struct PVariation {
@@ -485,16 +485,15 @@ impl Negamax {
                 // store quiet moves
                 if is_quiet {
                     let bonus = (depth * depth) as i32;
-                    let cont_bonus = (150 * depth - 125) as i32;
 
                     self.update_history(turn, &mov, bonus);
-                    self.update_cont_history(turn, ply, &mov, cont_bonus);
+                    self.update_cont_history(turn, ply, &mov, depth, true);
                     self.store_killer_move(ply, mov);
 
                     // history maluses
                     for q in &quiets_tried {
                         self.update_history(turn, q, -bonus);
-                        self.update_cont_history(turn, ply, q, -cont_bonus);
+                        self.update_cont_history(turn, ply, q, depth, false);
                     }
                 }
 
@@ -546,10 +545,25 @@ impl Negamax {
     }
 
     #[inline(always)]
-    fn update_cont_history(&mut self, color: shakmaty::Color, ply: usize, mov: &Move, bonus: i32) {
+    fn update_cont_history(
+        &mut self,
+        color: shakmaty::Color,
+        ply: usize,
+        mov: &Move,
+        depth: usize,
+        is_bonus: bool,
+    ) {
         let cur_piece = mov.role() as usize - 1;
         let cur_to = mov.to() as usize;
         let color = color as usize;
+
+        // (scale, offset, max) per ply in CONT_HISTORY_PLIES order, as [bonus, malus]
+        // All values are taken from the hobbes engine
+        const CONT_HISTORY_PARAMS: [[(i32, i32, i32); 2]; 3] = [
+            [(135, 193, 935), (118, 100, 1063)], // ply 1
+            [(110, 199, 989), (88, 85, 1019)],   // ply 2
+            [(110, 196, 987), (95, 82, 1028)],   // ply 4
+        ];
 
         for (i, &offset) in CONT_HISTORY_PLIES.iter().enumerate() {
             if ply < offset {
@@ -559,6 +573,10 @@ impl Negamax {
             let Some(prev) = self.move_stack[ply - offset] else {
                 continue;
             };
+
+            let (scale, off, max) = CONT_HISTORY_PARAMS[i][!is_bonus as usize];
+            let score = (scale * depth as i32 - off).clamp(0, max);
+            let bonus = if is_bonus { score } else { -score };
 
             let prev_piece = prev.role() as usize - 1;
             let prev_to = prev.to() as usize;
