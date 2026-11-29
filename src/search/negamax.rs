@@ -793,10 +793,10 @@ impl Negamax {
                 let capt_hist = self.capt_history_score(&m);
                 if !super::see::see(position, &m, 0) {
                     above_0_see = Some(false);
-                    -1_000_000_000 + mvv_lva + capt_hist // after quiets
+                    -1_000_000_000 + capt_hist // after quiets
                 } else {
                     above_0_see = Some(true);
-                    1_000_000_000 + mvv_lva + capt_hist
+                    1_000_000_000 + mvv_lva * 4 + capt_hist
                 }
             } else if killers.contains_move(m) {
                 900_000_000 // Same value as MVV-LVA so it's above bad captures but below good ones
