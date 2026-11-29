@@ -8,6 +8,8 @@ use crate::search::repetition::RepetitionTable;
 use crate::search::{MATE_SCORE, MATE_THRESHOLD, MAX_PLY};
 use crate::transposition_table::{self, TTBound, TTEntry};
 
+type PieceToTable<T> = [[T; 64]; 6];
+
 const MAX_HISTORY: i32 = 16_384;
 const CONT_HISTORY_PLIES: [usize; 2] = [1, 2];
 const CONT_HISTORY_SIZE: usize = CONT_HISTORY_PLIES.len();
@@ -116,9 +118,11 @@ pub struct Negamax {
     quiet_history: [[[i32; 64]; 64]; 2],
     /// Usage: `cont_history[ply][color][previous_piece][previous_to][current_piece][current_to]`
     /// index
-    cont_history: Box<[[[[[[i32; 64]; 6]; 64]; 6]; 2]; CONT_HISTORY_SIZE]>,
-    move_stack: [Option<Move>; MAX_PLY],
+    cont_history: Box<[[PieceToTable<PieceToTable<i32>>; 2]; CONT_HISTORY_SIZE]>,
+    /// Usage: `capt_history[moved_piece][target_square][captured_piece]`
+    capt_history: Box<PieceToTable<[i32; 6]>>,
 
+    move_stack: [Option<Move>; MAX_PLY],
     improving_table: [ImprovingStackEntry; MAX_PLY],
     killer_move_table: [KillerMoves; MAX_PLY],
     accumulators: Box<[[network::Accumulator; 2]; MAX_PLY]>,
@@ -137,8 +141,9 @@ impl Negamax {
 
             quiet_history: [[[0; 64]; 64]; 2],
             cont_history: unsafe { Box::new_zeroed().assume_init() },
-            move_stack: [None; MAX_PLY],
+            capt_history: unsafe { Box::new_zeroed().assume_init() },
 
+            move_stack: [None; MAX_PLY],
             improving_table: [ImprovingStackEntry::default(); MAX_PLY],
             killer_move_table: [KillerMoves::default(); MAX_PLY],
             accumulators: Box::new([[network::Accumulator::default(); 2]; MAX_PLY]),
@@ -339,6 +344,7 @@ impl Negamax {
         let mut best_move = None;
         let mut child_pv = PVariation::default();
         let mut quiets_tried: Vec<Move> = Vec::with_capacity(32);
+        let mut captures_tried: Vec<Move> = Vec::with_capacity(16);
 
         for (move_index, (_, mov, passed_0see)) in moves.into_iter().enumerate() {
             if depth > 1 && self.has_reached_limit() {
@@ -346,7 +352,8 @@ impl Negamax {
             }
 
             let is_mate = max.abs() >= crate::search::MATE_THRESHOLD;
-            let is_quiet = !mov.is_capture() && !mov.is_promotion();
+            let is_capture = mov.is_capture();
+            let is_quiet = !is_capture && !mov.is_promotion();
             let is_killer = self.killer_move_table[ply].contains_move(mov);
 
             // Move loop pruning
@@ -400,7 +407,7 @@ impl Negamax {
                         continue;
                     }
                 }
-                
+
                 // History pruning
                 if is_quiet {
                     let history = self.history_score(position.turn() as usize, ply, &mov);
@@ -505,14 +512,23 @@ impl Negamax {
                         self.update_history(turn, q, -bonus);
                         self.update_cont_history(turn, ply, q, -cont_bonus);
                     }
+                } else if is_capture {
+                    let capt_history_bonus = (230 * depth - 50).min(1500) as i32;
+                    self.update_capt_history(&mov, capt_history_bonus);
                 }
 
+                let capt_history_maluse = (165 * depth - 75).min(1330) as i32;
+                for c in &captures_tried {
+                    self.update_capt_history(c, -capt_history_maluse);
+                }
                 break;
             }
 
             if is_quiet {
                 quiets_tried.push(mov);
-            }
+            } else if is_capture {
+                captures_tried.push(mov);
+            };
         }
 
         let bound = if max <= original_alpha {
@@ -601,6 +617,29 @@ impl Negamax {
         }
 
         score
+    }
+
+    #[inline(always)]
+    fn update_capt_history(&mut self, mov: &Move, bonus: i32) {
+        let Some(victim) = mov.capture() else {
+            return;
+        };
+        let piece = mov.role() as usize - 1;
+        let to = mov.to() as usize;
+
+        let entry = &mut self.capt_history[piece][to][victim as usize - 1];
+        Self::gravity(entry, bonus);
+    }
+
+    #[inline(always)]
+    fn capt_history_score(&self, mov: &Move) -> i32 {
+        let Some(victim) = mov.capture() else {
+            return 0;
+        };
+        let piece = mov.role() as usize - 1;
+        let to = mov.to() as usize;
+
+        self.capt_history[piece][to][victim as usize - 1]
     }
 
     #[inline(always)]
@@ -751,12 +790,13 @@ impl Negamax {
                 2_000_000_000 // Hash move is highest priority
             } else if let Some(victim) = m.capture() {
                 let mvv_lva = super::eval::MVV_LVA[victim as usize - 1][m.role() as usize - 1];
+                let capt_hist = self.capt_history_score(&m);
                 if !super::see::see(position, &m, 0) {
                     above_0_see = Some(false);
-                    -1_000_000_000 + mvv_lva // after quiets
+                    -1_000_000_000 + mvv_lva + capt_hist // after quiets
                 } else {
                     above_0_see = Some(true);
-                    1_000_000_000 + mvv_lva
+                    1_000_000_000 + mvv_lva + capt_hist
                 }
             } else if killers.contains_move(m) {
                 900_000_000 // Same value as MVV-LVA so it's above bad captures but below good ones
@@ -776,7 +816,8 @@ impl Negamax {
     fn sort_captures(&self, moves: &mut MoveList) {
         moves.sort_unstable_by_key(|m| {
             if let Some(victim) = m.capture() {
-                -super::eval::MVV_LVA[victim as usize - 1][m.role() as usize - 1]
+                -(super::eval::MVV_LVA[victim as usize - 1][m.role() as usize - 1]
+                    + self.capt_history_score(m))
             } else {
                 100000 // aka show all normal moves last
             }
