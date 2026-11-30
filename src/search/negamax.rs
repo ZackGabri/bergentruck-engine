@@ -102,7 +102,8 @@ fn get_lmr_table() -> &'static [[[u8; MAX_PSUEDO_MOVES]; MAX_PLY]; 2] {
 }
 
 #[derive(Clone, Copy, Default)]
-pub struct ImprovingStackEntry {
+pub struct MoveStackEntry {
+    pub mov: Option<Move>,
     pub static_eval: Option<i32>,
     pub improving: bool,
 }
@@ -117,9 +118,7 @@ pub struct Negamax {
     /// Usage: `cont_history[ply][color][previous_piece][previous_to][current_piece][current_to]`
     /// index
     cont_history: Box<[[[[[[i32; 64]; 6]; 64]; 6]; 2]; CONT_HISTORY_SIZE]>,
-    move_stack: [Option<Move>; MAX_PLY],
-
-    improving_table: [ImprovingStackEntry; MAX_PLY],
+    stack: [MoveStackEntry; MAX_PLY],
     killer_move_table: [KillerMoves; MAX_PLY],
     accumulators: Box<[[network::Accumulator; 2]; MAX_PLY]>,
 
@@ -137,9 +136,8 @@ impl Negamax {
 
             quiet_history: [[[0; 64]; 64]; 2],
             cont_history: unsafe { Box::new_zeroed().assume_init() },
-            move_stack: [None; MAX_PLY],
 
-            improving_table: [ImprovingStackEntry::default(); MAX_PLY],
+            stack: [MoveStackEntry::default(); MAX_PLY],
             killer_move_table: [KillerMoves::default(); MAX_PLY],
             accumulators: Box::new([[network::Accumulator::default(); 2]; MAX_PLY]),
 
@@ -233,17 +231,17 @@ impl Negamax {
         }
 
         let mut static_eval = if in_check {
-            self.improving_table[ply].improving = false;
-            self.improving_table[ply].static_eval = None;
+            self.stack[ply].improving = false;
+            self.stack[ply].static_eval = None;
             None
         } else {
             let eval = self.static_eval(position, ply);
-            self.improving_table[ply].static_eval = Some(eval);
+            self.stack[ply].static_eval = Some(eval);
 
-            let past_eval = if ply >= 2 && self.improving_table[ply - 2].static_eval.is_some() {
-                self.improving_table[ply - 2].static_eval
+            let past_eval = if ply >= 2 && self.stack[ply - 2].static_eval.is_some() {
+                self.stack[ply - 2].static_eval
             } else if ply >= 4 {
-                self.improving_table[ply - 4].static_eval
+                self.stack[ply - 4].static_eval
             } else {
                 None
             };
@@ -253,11 +251,11 @@ impl Negamax {
                 None => false,
             };
 
-            self.improving_table[ply].improving = improving;
+            self.stack[ply].improving = improving;
             Some(eval)
         };
 
-        let improving = self.improving_table[ply].improving;
+        let improving = self.stack[ply].improving;
         let turn = position.turn();
 
         // whole node pruning
@@ -290,7 +288,7 @@ impl Negamax {
                 let non_pawns = (board.by_color(turn) & (!board.pawns())) & (!board.kings());
 
                 if non_pawns.any() && static_eval >= beta {
-                    self.move_stack[ply] = None;
+                    self.stack[ply].mov = None;
 
                     let null_position = position.clone().swap_turn().unwrap();
                     self.accumulators[ply + 1] = self.accumulators[ply];
@@ -400,7 +398,7 @@ impl Negamax {
                         continue;
                     }
                 }
-                
+
                 // History pruning
                 if is_quiet {
                     let history = self.history_score(position.turn() as usize, ply, &mov);
@@ -413,7 +411,7 @@ impl Negamax {
 
             let mut position = position.clone();
             position.play_unchecked(mov);
-            self.move_stack[ply] = Some(mov);
+            self.stack[ply].mov = Some(mov);
 
             self.accumulators[ply + 1] = self.accumulators[ply];
             network::apply_move(&mut self.accumulators[ply + 1], &mov, turn);
@@ -565,7 +563,7 @@ impl Negamax {
                 continue;
             }
 
-            let Some(prev) = self.move_stack[ply - offset] else {
+            let Some(prev) = self.stack[ply - offset].mov else {
                 continue;
             };
 
@@ -590,7 +588,7 @@ impl Negamax {
                 continue;
             }
 
-            let Some(prev) = self.move_stack[ply - offset] else {
+            let Some(prev) = self.stack[ply - offset].mov else {
                 continue;
             };
 
