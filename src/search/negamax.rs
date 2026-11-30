@@ -158,6 +158,7 @@ impl Negamax {
         beta: i32,
         pv: &mut PVariation,
         pv_node: bool,
+        excluded: Option<Move>,
     ) -> i32 {
         if ply == 0 {
             self.accumulators[0] = network::refresh(position);
@@ -165,11 +166,6 @@ impl Negamax {
 
         let in_check = position.is_check();
         let is_root = ply == 0;
-
-        // check extension
-        if in_check {
-            depth += 1;
-        }
 
         if depth == 0 {
             return self.quiescence(position, &mut alpha, beta, ply, pv_node);
@@ -202,7 +198,11 @@ impl Negamax {
         self.repetition.set_ply(ply, hash);
 
         let tt_entry = transposition_table::get(hash);
-        let tt_hit = tt_entry.hash == hash;
+        let tt_hit = if excluded.is_none() {
+            tt_entry.hash == hash
+        } else {
+            false
+        };
 
         pv.length = 0; // ensure fresh pv
         // tt probing and cutoffs
@@ -259,7 +259,7 @@ impl Negamax {
         let turn = position.turn();
 
         // whole node pruning
-        if !in_check && !is_root {
+        if !in_check && !is_root && excluded.is_none() {
             let static_eval = *static_eval.get_or_insert(self.static_eval(position, ply));
 
             // razoring
@@ -304,6 +304,7 @@ impl Negamax {
                         -beta + 1,
                         pv,
                         false,
+                        None,
                     );
 
                     // Make sure it's not a mate score
@@ -339,6 +340,10 @@ impl Negamax {
         let mut quiets_tried: Vec<Move> = Vec::with_capacity(32);
 
         for (move_index, (_, mov, passed_0see)) in moves.into_iter().enumerate() {
+            if excluded == Some(mov) {
+                continue;
+            }
+
             if depth > 1 && self.has_reached_limit() {
                 return alpha;
             }
@@ -409,14 +414,53 @@ impl Negamax {
                 }
             }
 
-            let mut position = position.clone();
-            position.play_unchecked(mov);
+            let mut child_position = position.clone();
+            child_position.play_unchecked(mov);
             self.stack[ply].mov = Some(mov);
+
+            self.node_count += 1;
+
+            // Check extension
+            let mut extension = in_check as i32;
+
+            // Singular extensions
+            if tt_hit && let Some(tt_move) = tt_entry.best_move {
+                if !is_root
+                    && depth >= 8
+                    && mov == tt_move
+                    && tt_entry.depth >= depth - 3
+                    && tt_entry.bound == TTBound::Lower
+                {
+                    extension = 0;
+                    
+                    let stack_entry_copy = self.stack[ply];
+                    let mut singular_pv = PVariation::default();
+                    let sbeta = (tt_entry.score - depth as i32).max(-MATE_SCORE);
+
+                    child_position = position.clone(); // undo move
+                    let score =
+                        self.negamax(&child_position, (depth - 1) / 2, ply, sbeta - 1, sbeta, &mut singular_pv, false, Some(tt_move));
+                    
+                    if score < sbeta {
+                        // Singular due to no cut-offs produced
+                        extension = 1;
+                    }
+
+                    child_position.play_unchecked(mov);
+                    self.stack[ply] = stack_entry_copy;
+                }
+            }
+
+            // Apply extension
+            let new_depth = if !is_root {
+                depth.saturating_add(extension as usize)
+            }
+            else {
+                depth
+            };
 
             self.accumulators[ply + 1] = self.accumulators[ply];
             network::apply_move(&mut self.accumulators[ply + 1], &mov, turn);
-
-            self.node_count += 1;
 
             let mut score = -MATE_SCORE;
             child_pv.length = 0;
@@ -439,25 +483,27 @@ impl Negamax {
 
                 // Perform zero-window search (ZWS) on non-PV nodes
                 score = -self.negamax(
-                    &position,
-                    depth.saturating_sub(lmr_reduction + 1),
+                    &child_position,
+                    new_depth.saturating_sub(lmr_reduction + 1),
                     ply + 1,
                     -alpha - 1,
                     -alpha,
                     &mut child_pv,
                     false,
+                    None,
                 );
 
                 // if LMR fails high then do a full search instead
                 if lmr_reduction > 0 && score > alpha {
                     score = -self.negamax(
-                        &position,
-                        depth - 1,
+                        &child_position,
+                        new_depth - 1,
                         ply + 1,
                         -alpha - 1,
                         -alpha,
                         &mut child_pv,
                         false,
+                        None,
                     );
                 }
             }
@@ -465,13 +511,14 @@ impl Negamax {
             // We are in a PV node and either it's the first legal move, OR the ZWS failed high
             if pv_node && (move_index == 0 || score > alpha) {
                 score = -self.negamax(
-                    &position,
-                    depth - 1,
+                    &child_position,
+                    new_depth - 1,
                     ply + 1,
                     -beta,
                     -alpha,
                     &mut child_pv,
                     true,
+                    None,
                 );
             }
 
@@ -513,25 +560,27 @@ impl Negamax {
             }
         }
 
-        let bound = if max <= original_alpha {
-            TTBound::Upper
-        } else if max >= beta {
-            TTBound::Lower
-        } else {
-            TTBound::Exact
-        };
+        if excluded.is_none() {
+            let bound = if max <= original_alpha {
+                TTBound::Upper
+            } else if max >= beta {
+                TTBound::Lower
+            } else {
+                TTBound::Exact
+            };
 
-        transposition_table::put(
-            hash,
-            TTEntry {
+            transposition_table::put(
                 hash,
-                depth,
-                bound,
-                best_move,
-                score: max,
-                generation: transposition_table::get_age(),
-            },
-        );
+                TTEntry {
+                    hash,
+                    depth,
+                    bound,
+                    best_move,
+                    score: max,
+                    generation: transposition_table::get_age(),
+                },
+            );
+        }
 
         max
     }
