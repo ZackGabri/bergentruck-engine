@@ -106,6 +106,7 @@ pub struct MoveStackEntry {
     pub mov: Option<Move>,
     pub static_eval: Option<i32>,
     pub improving: bool,
+    pub excluded: Option<Move>,
 }
 
 // struct for shared data between every negamax call
@@ -158,7 +159,6 @@ impl Negamax {
         beta: i32,
         pv: &mut PVariation,
         pv_node: bool,
-        excluded: Option<Move>,
     ) -> i32 {
         if ply == 0 {
             self.accumulators[0] = network::refresh(position);
@@ -166,6 +166,7 @@ impl Negamax {
 
         let in_check = position.is_check();
         let is_root = ply == 0;
+        let excluded = self.stack[ply].excluded;
 
         if depth == 0 {
             return self.quiescence(position, &mut alpha, beta, ply, pv_node);
@@ -304,7 +305,6 @@ impl Negamax {
                         -beta + 1,
                         pv,
                         false,
-                        None,
                     );
 
                     // Make sure it's not a mate score
@@ -340,7 +340,7 @@ impl Negamax {
         let mut quiets_tried: Vec<Move> = Vec::with_capacity(32);
 
         for (move_index, (_, mov, passed_0see)) in moves.into_iter().enumerate() {
-            if excluded == Some(mov) {
+            if excluded.is_some_and(|m| m == mov) {
                 continue;
             }
 
@@ -414,48 +414,51 @@ impl Negamax {
                 }
             }
 
+            // Check extension
+            let mut extension = in_check as i32;
+
+            // Singular extensions
+            if tt_hit
+                && let Some(tt_move) = tt_entry.best_move
+                && !is_root
+                && depth >= 8
+                && mov == tt_move
+                && tt_entry.depth >= depth - 3
+                && tt_entry.bound == TTBound::Lower
+            {
+                extension = 0;
+
+                let mut singular_pv = PVariation::default();
+                let sbeta = (tt_entry.score - depth as i32).max(-MATE_SCORE);
+
+                self.stack[ply].excluded = Some(tt_move);
+                let score = self.negamax(
+                    position,
+                    (depth - 1) / 2,
+                    ply,
+                    sbeta - 1,
+                    sbeta,
+                    &mut singular_pv,
+                    false,
+                );
+                self.stack[ply].excluded = None;
+
+                if score < sbeta {
+                    // Singular due to no cut-offs produced
+                    extension = 1;
+                }
+            }
+
             let mut child_position = position.clone();
             child_position.play_unchecked(mov);
             self.stack[ply].mov = Some(mov);
 
             self.node_count += 1;
 
-            // Check extension
-            let mut extension = in_check as i32;
-
-            // Singular extensions
-            if tt_hit && let Some(tt_move) = tt_entry.best_move {
-                if !is_root
-                    && depth >= 8
-                    && mov == tt_move
-                    && tt_entry.depth >= depth - 3
-                    && tt_entry.bound == TTBound::Lower
-                {
-                    extension = 0;
-                    
-                    let stack_entry_copy = self.stack[ply];
-                    let mut singular_pv = PVariation::default();
-                    let sbeta = (tt_entry.score - depth as i32).max(-MATE_SCORE);
-
-                    child_position = position.clone(); // undo move
-                    let score =
-                        self.negamax(&child_position, (depth - 1) / 2, ply, sbeta - 1, sbeta, &mut singular_pv, false, Some(tt_move));
-                    
-                    if score < sbeta {
-                        // Singular due to no cut-offs produced
-                        extension = 1;
-                    }
-
-                    child_position.play_unchecked(mov);
-                    self.stack[ply] = stack_entry_copy;
-                }
-            }
-
             // Apply extension
             let new_depth = if !is_root {
                 depth.saturating_add(extension as usize)
-            }
-            else {
+            } else {
                 depth
             };
 
@@ -490,7 +493,6 @@ impl Negamax {
                     -alpha,
                     &mut child_pv,
                     false,
-                    None,
                 );
 
                 // if LMR fails high then do a full search instead
@@ -503,7 +505,6 @@ impl Negamax {
                         -alpha,
                         &mut child_pv,
                         false,
-                        None,
                     );
                 }
             }
@@ -518,7 +519,6 @@ impl Negamax {
                     -alpha,
                     &mut child_pv,
                     true,
-                    None,
                 );
             }
 
