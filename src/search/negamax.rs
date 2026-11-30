@@ -325,7 +325,7 @@ impl Negamax {
         let static_eval = *static_eval.get_or_insert(self.static_eval(position, ply));
         let margin = tt_entry.score + (depth * depth * 6) as i32 - beta * (depth as i32);
         if static_eval > margin {
-            let rbr = (!improving as usize + 1) * (alpha.abs() as usize) / 6700;
+            let rbr = (!improving as usize + 1) * (alpha.abs() as f64).ln() as usize;
             depth = (depth as i32 - rbr as i32).max(1) as usize;
         }
 
