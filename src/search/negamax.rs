@@ -400,7 +400,7 @@ impl Negamax {
                         continue;
                     }
                 }
-                
+
                 // History pruning
                 if is_quiet {
                     let history = self.history_score(position.turn() as usize, ply, &mov);
@@ -412,6 +412,7 @@ impl Negamax {
             }
 
             let mut position = position.clone();
+            let prev_position = position.clone();
             position.play_unchecked(mov);
             self.move_stack[ply] = Some(mov);
 
@@ -419,6 +420,28 @@ impl Negamax {
             network::apply_move(&mut self.accumulators[ply + 1], &mov, turn);
 
             self.node_count += 1;
+
+            // Singular extensions
+            if let Some(tt_move) = tt_entry.best_move {
+                if !is_root
+                    && depth >= 8
+                    && mov == tt_move
+                    && tt_entry.depth >= depth - 3
+                    && tt_entry.bound == TTBound::Lower
+                {
+                    child_pv.length = 0;
+                    let sbeta = tt_entry.score.saturating_sub(1);
+
+                    position = prev_position; // undo move
+                    let score =
+                        self.negamax(&position, (depth - 1) / 2, ply, sbeta - 1, sbeta, pv, false);
+                    if score < sbeta {
+                        // Singular due to no cut-offs produced
+                        depth += 1;
+                    }
+                    position.play_unchecked(mov);
+                }
+            }
 
             let mut score = -MATE_SCORE;
             child_pv.length = 0;
