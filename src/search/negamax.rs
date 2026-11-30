@@ -456,8 +456,8 @@ impl Negamax {
             self.node_count += 1;
 
             // Apply extension
-            let new_depth = if !is_root {
-                depth.saturating_add(extension as usize)
+            let new_depth = if move_index == 0 {
+                depth + extension as usize
             } else {
                 depth
             };
