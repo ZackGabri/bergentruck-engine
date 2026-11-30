@@ -418,36 +418,37 @@ impl Negamax {
             child_position.play_unchecked(mov);
             self.stack[ply].mov = Some(mov);
 
-            self.accumulators[ply + 1] = self.accumulators[ply];
-            network::apply_move(&mut self.accumulators[ply + 1], &mov, turn);
-
             self.node_count += 1;
 
+            // Check extension
+            let mut extension = in_check as i32;
+
             // Singular extensions
-            let mut extension = 0;
-            if let Some(tt_move) = tt_entry.best_move {
+            if tt_hit && let Some(tt_move) = tt_entry.best_move {
                 if !is_root
                     && depth >= 8
                     && mov == tt_move
                     && tt_entry.depth >= depth - 3
                     && tt_entry.bound == TTBound::Lower
                 {
+                    extension = 0;
+                    
+                    let stack_entry_copy = self.stack[ply];
                     let mut singular_pv = PVariation::default();
                     let sbeta = (tt_entry.score - depth as i32).max(-MATE_SCORE);
 
                     child_position = position.clone(); // undo move
                     let score =
                         self.negamax(&child_position, (depth - 1) / 2, ply, sbeta - 1, sbeta, &mut singular_pv, false, Some(tt_move));
+                    
                     if score < sbeta {
                         // Singular due to no cut-offs produced
                         extension = 1;
                     }
+
                     child_position.play_unchecked(mov);
+                    self.stack[ply] = stack_entry_copy;
                 }
-            }
-            else {
-                // Check extension
-                extension = in_check as i32;
             }
 
             // Apply extension
@@ -457,6 +458,9 @@ impl Negamax {
             else {
                 depth
             };
+
+            self.accumulators[ply + 1] = self.accumulators[ply];
+            network::apply_move(&mut self.accumulators[ply + 1], &mov, turn);
 
             let mut score = -MATE_SCORE;
             child_pv.length = 0;
