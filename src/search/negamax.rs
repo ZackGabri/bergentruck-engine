@@ -430,32 +430,26 @@ impl Negamax {
                 extension = 0;
 
                 let mut singular_pv = PVariation::default();
-                let sbeta = (tt_entry.score - depth as i32).max(-MATE_SCORE);
+                let singular_beta = (tt_entry.score - depth as i32).max(-MATE_SCORE);
 
                 self.stack[ply].excluded = Some(tt_move);
                 let score = self.negamax(
                     position,
                     (depth - 1) / 2,
                     ply,
-                    sbeta - 1,
-                    sbeta,
+                    singular_beta - 1,
+                    singular_beta,
                     &mut singular_pv,
                     false,
                 );
                 self.stack[ply].excluded = None;
 
-                let double_extend = !pv_node
-                      && score < sbeta - 16
-                      && self.stack[ply].dextensions <= 6;
+                if score < singular_beta {
+                    let double_extend = !pv_node
+                        && self.stack[ply].dextensions <= 12
+                        && score < singular_beta - 13;
 
-                if double_extend {
-                    // Double extensions
-                    extension = 2;
-                    self.stack[ply].dextensions += 1;
-                }
-                else if score < sbeta {
-                    // Singular extensions due to no cut-offs produced
-                    extension = 1;
+                    extension = 1 + double_extend as i32;
                 }
             }
 
