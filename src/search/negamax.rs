@@ -231,12 +231,16 @@ impl Negamax {
             }
         }
 
-        let mut static_eval = if in_check {
+        let static_eval = if in_check {
             self.stack[ply].improving = false;
             self.stack[ply].static_eval = None;
             None
         } else {
-            let eval = self.static_eval(position, ply);
+            let eval = if tt_hit && tt_entry.static_eval != -MATE_SCORE && !is_root {
+                tt_entry.static_eval
+            } else {
+                self.static_eval(position, ply)
+            };
             self.stack[ply].static_eval = Some(eval);
 
             let past_eval = if ply >= 2 && self.stack[ply - 2].static_eval.is_some() {
@@ -261,7 +265,8 @@ impl Negamax {
 
         // whole node pruning
         if !in_check && !is_root && excluded.is_none() {
-            let static_eval = *static_eval.get_or_insert(self.static_eval(position, ply));
+            // it's fine to unwrap directly because static eval is always set for non-check nodes
+            let static_eval = unsafe { static_eval.unwrap_unchecked() };
 
             // razoring
             if depth <= 7 && !pv_node {
@@ -576,6 +581,7 @@ impl Negamax {
                     depth,
                     bound,
                     best_move,
+                    static_eval: static_eval.unwrap_or(-MATE_SCORE),
                     score: max,
                     generation: transposition_table::get_age(),
                 },
@@ -689,10 +695,8 @@ impl Negamax {
         ply: usize,
         pv_node: bool,
     ) -> i32 {
-        let static_eval = self.static_eval(position, ply);
-
         if self.has_reached_limit() {
-            return static_eval;
+            return self.static_eval(position, ply);
         }
 
         if ply >= MAX_PLY - 1 {
@@ -709,6 +713,12 @@ impl Negamax {
         let hash = position.zobrist_hash(shakmaty::EnPassantMode::Legal);
         let tt_entry = transposition_table::get(hash);
         let tt_hit = tt_entry.hash == hash;
+
+        let static_eval = if tt_hit && tt_entry.static_eval != -MATE_SCORE {
+            tt_entry.static_eval
+        } else {
+            self.static_eval(position, ply)
+        };
 
         if tt_hit && !pv_node && tt_entry.score.abs() < MATE_THRESHOLD {
             match tt_entry.bound {
@@ -776,6 +786,7 @@ impl Negamax {
                 depth: 0,
                 bound,
                 best_move,
+                static_eval,
                 score: best_value,
                 generation: transposition_table::get_age(),
             },
