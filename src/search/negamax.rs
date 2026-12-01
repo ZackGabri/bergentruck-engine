@@ -107,6 +107,7 @@ pub struct MoveStackEntry {
     pub static_eval: Option<i32>,
     pub improving: bool,
     pub excluded: Option<Move>,
+    pub dextensions: usize, // number of double extensions applied to this node
 }
 
 // struct for shared data between every negamax call
@@ -444,8 +445,17 @@ impl Negamax {
                 );
                 self.stack[ply].excluded = None;
 
-                if score < sbeta {
-                    // Singular due to no cut-offs produced
+                let double_extend = !pv_node
+                      && score < sbeta - 16
+                      && self.stack[ply].dextensions <= 6;
+
+                if double_extend {
+                    // Double extensions
+                    extension = 2;
+                    self.stack[ply].dextensions += 1;
+                }
+                else if score < sbeta {
+                    // Singular extensions due to no cut-offs produced
                     extension = 1;
                 }
             }
