@@ -447,8 +447,12 @@ impl Negamax {
 
                 if score < singular_beta {
                     let double_extend = !pv_node
-                        && self.stack[ply].dextensions <= 12
-                        && score < singular_beta - 13;
+                        && self.stack[ply].dextensions <= 6
+                        && score < singular_beta - 32;
+
+                    if double_extend {
+                        self.stack[ply].dextensions += 1;
+                    }
 
                     extension = 1 + double_extend as i32;
                 }
