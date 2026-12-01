@@ -424,7 +424,7 @@ impl Negamax {
                 && depth >= 8
                 && mov == tt_move
                 && tt_entry.depth >= depth - 3
-                && tt_entry.bound == TTBound::Lower
+                && (tt_entry.bound == TTBound::Lower || tt_entry.bound == TTBound::Exact)
             {
                 extension = 0;
 
