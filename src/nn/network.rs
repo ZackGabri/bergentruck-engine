@@ -171,19 +171,141 @@ impl Accumulator {
 pub fn refresh(position: &Chess) -> [Accumulator; 2] {
     let mut acc = [Accumulator::default(); 2];
     for (sq, piece) in position.board().iter() {
-        add_piece(&mut acc, piece, sq);
+        add_piece(&mut acc, piece.color, piece.role, sq);
     }
     acc
 }
 
-fn add_piece(acc: &mut [Accumulator; 2], piece: Piece, sq: Square) {
-    acc[0].add_feature(feature_index(Color::White, piece, sq), &NNUE);
-    acc[1].add_feature(feature_index(Color::Black, piece, sq), &NNUE);
+#[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+#[unsafe(naked)]
+extern "win64" fn add_piece(acc: &mut [Accumulator; 2], color: Color, role: Role, sq: Square) {
+    std::arch::naked_asm!(
+        "movzx eax, r8b",
+        "xor r10d, r10d",
+        "mov r11d, 786432",
+        "movzx r9d, r9b",
+        "shl eax, 6",
+        "lea r8, [rax - 64]",
+        "add rax, 320",
+        "test dl, dl",
+        "lea rdx, [rip + {nnue}]",
+        "cmovne r11d, r10d",
+        "cmove rax, r8",
+        "shl r8, 11",
+        "add r11, rdx",
+        "or rax, r9",
+        "shl r9d, 11",
+        "add r8, r11",
+        "xor rax, 56",
+        "add r9, r8",
+        "shl rax, 11",
+        "add rax, rdx",
+        "lea rdx, [rcx + 2048]",
+        ".L000:",
+        "vmovdqa ymm0, ymmword ptr [rcx]",
+        "vmovdqa ymm1, ymmword ptr [rcx + 32]",
+        "vmovdqa ymm2, ymmword ptr [rcx + 64]",
+        "vmovdqa ymm3, ymmword ptr [rcx + 96]",
+        "vpaddw ymm0, ymm0, ymmword ptr [r9]",
+        "vpaddw ymm1, ymm1, ymmword ptr [r9 + 32]",
+        "vpaddw ymm2, ymm2, ymmword ptr [r9 + 64]",
+        "vpaddw ymm3, ymm3, ymmword ptr [r9 + 96]",
+        "vmovdqa ymmword ptr [rcx], ymm0",
+        "vmovdqa ymmword ptr [rcx + 32], ymm1",
+        "vmovdqa ymmword ptr [rcx + 64], ymm2",
+        "vmovdqa ymmword ptr [rcx + 96], ymm3",
+        "add r9, 128",
+        "add rcx, 128",
+        "cmp rcx, rdx",
+        "jne short .L000",
+        "add rdx, 2048",
+        ".L001:",
+        "vmovdqa ymm0, ymmword ptr [rcx]",
+        "vmovdqa ymm1, ymmword ptr [rcx + 32]",
+        "vmovdqa ymm2, ymmword ptr [rcx + 64]",
+        "vmovdqa ymm3, ymmword ptr [rcx + 96]",
+        "vpaddw ymm0, ymm0, ymmword ptr [rax]",
+        "vpaddw ymm1, ymm1, ymmword ptr [rax + 32]",
+        "vpaddw ymm2, ymm2, ymmword ptr [rax + 64]",
+        "vpaddw ymm3, ymm3, ymmword ptr [rax + 96]",
+        "vmovdqa ymmword ptr [rcx], ymm0",
+        "vmovdqa ymmword ptr [rcx + 32], ymm1",
+        "vmovdqa ymmword ptr [rcx + 64], ymm2",
+        "vmovdqa ymmword ptr [rcx + 96], ymm3",
+        "add rax, 128",
+        "add rcx, 128",
+        "cmp rcx, rdx",
+        "jne short .L001",
+        "vzeroupper",
+        "ret",
+        nnue = sym NNUE,
+    )
 }
 
-fn remove_piece(acc: &mut [Accumulator; 2], piece: Piece, sq: Square) {
-    acc[0].remove_feature(feature_index(Color::White, piece, sq), &NNUE);
-    acc[1].remove_feature(feature_index(Color::Black, piece, sq), &NNUE);
+#[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+#[unsafe(naked)]
+extern "win64" fn remove_piece(acc: &mut [Accumulator; 2], color: Color, role: Role, sq: Square) {
+    std::arch::naked_asm!(
+        "movzx eax, r8b",
+        "xor r10d, r10d",
+        "mov r11d, 786432",
+        "movzx r9d, r9b",
+        "shl eax, 6",
+        "lea r8, [rax - 64]",
+        "add rax, 320",
+        "test dl, dl",
+        "lea rdx, [rip + {nnue}]",
+        "cmovne r11d, r10d",
+        "cmove rax, r8",
+        "shl r8, 11",
+        "add r11, rdx",
+        "or rax, r9",
+        "shl r9d, 11",
+        "add r8, r11",
+        "xor rax, 56",
+        "add r9, r8",
+        "shl rax, 11",
+        "add rax, rdx",
+        "lea rdx, [rcx + 2048]",
+        ".L002:",
+        "vmovdqa ymm0, ymmword ptr [rcx]",
+        "vmovdqa ymm1, ymmword ptr [rcx + 32]",
+        "vmovdqa ymm2, ymmword ptr [rcx + 64]",
+        "vmovdqa ymm3, ymmword ptr [rcx + 96]",
+        "vpsubw ymm0, ymm0, ymmword ptr [r9]",
+        "vpsubw ymm1, ymm1, ymmword ptr [r9 + 32]",
+        "vpsubw ymm2, ymm2, ymmword ptr [r9 + 64]",
+        "vpsubw ymm3, ymm3, ymmword ptr [r9 + 96]",
+        "vmovdqa ymmword ptr [rcx], ymm0",
+        "vmovdqa ymmword ptr [rcx + 32], ymm1",
+        "vmovdqa ymmword ptr [rcx + 64], ymm2",
+        "vmovdqa ymmword ptr [rcx + 96], ymm3",
+        "add r9, 128",
+        "add rcx, 128",
+        "cmp rcx, rdx",
+        "jne short .L002",
+        "add rdx, 2048",
+        ".L003:",
+        "vmovdqa ymm0, ymmword ptr [rcx]",
+        "vmovdqa ymm1, ymmword ptr [rcx + 32]",
+        "vmovdqa ymm2, ymmword ptr [rcx + 64]",
+        "vmovdqa ymm3, ymmword ptr [rcx + 96]",
+        "vpsubw ymm0, ymm0, ymmword ptr [rax]",
+        "vpsubw ymm1, ymm1, ymmword ptr [rax + 32]",
+        "vpsubw ymm2, ymm2, ymmword ptr [rax + 64]",
+        "vpsubw ymm3, ymm3, ymmword ptr [rax + 96]",
+        "vmovdqa ymmword ptr [rcx], ymm0",
+        "vmovdqa ymmword ptr [rcx + 32], ymm1",
+        "vmovdqa ymmword ptr [rcx + 64], ymm2",
+        "vmovdqa ymmword ptr [rcx + 96], ymm3",
+        "add rax, 128",
+        "add rcx, 128",
+        "cmp rcx, rdx",
+        "jne short .L003",
+        "vzeroupper",
+        "ret",
+        nnue = sym NNUE
+    )
 }
 
 // Updates both accumulators for `mov`, played by `mover` (the side to move BEFORE the move).
@@ -196,53 +318,18 @@ pub fn apply_move(acc: &mut [Accumulator; 2], mov: &Move, mover: Color) {
             to,
             promotion,
         } => {
-            remove_piece(acc, Piece { color: mover, role }, from);
+            remove_piece(acc, mover, role, from);
             if let Some(captured) = capture {
-                remove_piece(
-                    acc,
-                    Piece {
-                        color: !mover,
-                        role: captured,
-                    },
-                    to,
-                );
+                remove_piece(acc, !mover, captured, to);
             }
-            add_piece(
-                acc,
-                Piece {
-                    color: mover,
-                    role: promotion.unwrap_or(role),
-                },
-                to,
-            );
+            add_piece(acc, mover, promotion.unwrap_or(role), to);
         }
         Move::EnPassant { from, to } => {
             // the captured pawn sits on the destination file, on the mover's starting rank
             let captured_sq = Square::from_coords(to.file(), from.rank());
-            remove_piece(
-                acc,
-                Piece {
-                    color: mover,
-                    role: Role::Pawn,
-                },
-                from,
-            );
-            remove_piece(
-                acc,
-                Piece {
-                    color: !mover,
-                    role: Role::Pawn,
-                },
-                captured_sq,
-            );
-            add_piece(
-                acc,
-                Piece {
-                    color: mover,
-                    role: Role::Pawn,
-                },
-                to,
-            );
+            remove_piece(acc, mover, Role::Pawn, from);
+            remove_piece(acc, !mover, Role::Pawn, captured_sq);
+            add_piece(acc, mover, Role::Pawn, to);
         }
         Move::Castle { king, rook } => {
             // shakmaty stores castling as king square -> rook square
@@ -258,38 +345,10 @@ pub fn apply_move(acc: &mut [Accumulator; 2], mov: &Move, mover: Color) {
                     Square::from_coords(File::D, rank),
                 )
             };
-            remove_piece(
-                acc,
-                Piece {
-                    color: mover,
-                    role: Role::King,
-                },
-                king,
-            );
-            remove_piece(
-                acc,
-                Piece {
-                    color: mover,
-                    role: Role::Rook,
-                },
-                rook,
-            );
-            add_piece(
-                acc,
-                Piece {
-                    color: mover,
-                    role: Role::King,
-                },
-                king_to,
-            );
-            add_piece(
-                acc,
-                Piece {
-                    color: mover,
-                    role: Role::Rook,
-                },
-                rook_to,
-            );
+            remove_piece(acc, mover, Role::King, king);
+            remove_piece(acc, mover, Role::Rook, rook);
+            add_piece(acc, mover, Role::King, king_to);
+            add_piece(acc, mover, Role::Rook, rook_to);
         }
         Move::Put { .. } => unreachable!("Poor truck doesn't understand this move..."),
     }
