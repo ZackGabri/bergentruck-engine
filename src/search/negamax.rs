@@ -446,15 +446,18 @@ impl Negamax {
                 self.stack[ply].excluded = None;
 
                 if score < singular_beta {
+                    // Singular extension
+                    extension = 1;
+
+                    // Double extension
                     let double_extend = !pv_node
-                        && self.stack[ply].dextensions <= 6
+                        && self.stack[ply].dextensions <= 4
                         && score < singular_beta - 32;
 
                     if double_extend {
                         self.stack[ply].dextensions += 1;
+                        extension += 1;
                     }
-
-                    extension = 1 + double_extend as i32;
                 }
             }
 
