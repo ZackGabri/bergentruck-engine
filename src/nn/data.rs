@@ -2,13 +2,9 @@
 
 use shakmaty::{Chess, Color, Piece, Position, Role};
 
-<<<<<<< HEAD
-=======
 use crate::pgn_reader::GameRecord;
 use crate::pgn_reader::GameResult;
->>>>>>> 47bedb7 (add WDL)
 use super::math::*;
-use crate::pgn_reader::GameRecord;
 
 #[derive(Clone, Debug)]
 pub struct TrainingSample {

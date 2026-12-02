@@ -10,14 +10,12 @@ use shakmaty::{CastlingMode, Chess, Color, Move, Position, fen::Fen};
 
 use crate::search::MATE_SCORE;
 
-<<<<<<< HEAD
-=======
 mod input;
 mod output;
 
->>>>>>> 9d20e34 (Allow packing .tar archives directly)
 pub mod cli;
 pub mod viriformat;
+pub mod sfbinpack;
 
 #[cfg(test)]
 mod tests;
