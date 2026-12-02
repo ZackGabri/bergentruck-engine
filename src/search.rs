@@ -21,6 +21,9 @@ pub static FAIL_LOWS: AtomicUsize = AtomicUsize::new(0);
 pub static FAIL_HIGHS: AtomicUsize = AtomicUsize::new(0);
 pub static ASP_ITERS: AtomicUsize = AtomicUsize::new(0);
 
+#[cfg(debug_assertions)]
+pub static STATIC_EVAL_CALLS: AtomicUsize = AtomicUsize::new(0);
+
 pub const MATE_SCORE: i32 = 100_000;
 pub const MATE_THRESHOLD: i32 = MATE_SCORE - 1000;
 pub const MAX_PLY: usize = 128;

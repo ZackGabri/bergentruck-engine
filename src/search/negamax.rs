@@ -652,6 +652,9 @@ impl Negamax {
 
     #[inline(always)]
     fn static_eval(&mut self, position: &Chess, ply: usize) -> i32 {
+        #[cfg(debug_assertions)]
+        crate::search::STATIC_EVAL_CALLS.fetch_add(1, Ordering::Relaxed);
+
         // super::eval::evaluate(position)
         network::evaluate(&self.accumulators[ply], position.turn())
     }

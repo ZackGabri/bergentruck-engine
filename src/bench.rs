@@ -146,6 +146,13 @@ pub fn bench() -> anyhow::Result<()> {
         result.asp_iters,
         result.fail_rate()
     );
+
+    #[cfg(debug_assertions)]
+    println!(
+        "static eval calls: {}",
+        crate::search::STATIC_EVAL_CALLS.load(Ordering::Relaxed)
+    );
+
     println!("{} nodes {} nps", result.nodes, result.nps());
 
     engine_options()
