@@ -231,7 +231,7 @@ impl Negamax {
             }
         }
 
-        let mut static_eval = if in_check {
+        let static_eval = if in_check {
             self.stack[ply].improving = false;
             self.stack[ply].static_eval = None;
             None
@@ -261,7 +261,8 @@ impl Negamax {
 
         // whole node pruning
         if !in_check && !is_root && excluded.is_none() {
-            let static_eval = *static_eval.get_or_insert(self.static_eval(position, ply));
+            // this is safe since static eval is always guaranteed in positions that aren't check
+            let static_eval = static_eval.unwrap();
 
             // razoring
             if depth <= 7 && !pv_node {
