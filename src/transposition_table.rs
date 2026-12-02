@@ -176,6 +176,7 @@ pub struct TTEntry {
     pub bound: TTBound,
     pub depth: usize,
     pub score: i32,
+    pub static_eval: i32,
     pub best_move: Option<shakmaty::Move>,
     pub generation: u8,
 }
@@ -188,6 +189,7 @@ impl Default for TTEntry {
             bound: TTBound::Exact,
             best_move: None,
             score: -MATE_SCORE,
+            static_eval: -MATE_SCORE,
             generation: 0,
         }
     }
