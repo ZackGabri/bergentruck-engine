@@ -1,0 +1,13 @@
+[project]
+name = "snn-research"
+version = "0.1.0"
+description = "Spiking neural network research for chess evaluation"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.5.5",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

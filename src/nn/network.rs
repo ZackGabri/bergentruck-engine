@@ -295,6 +295,20 @@ pub fn apply_move(acc: &mut [Accumulator; 2], mov: &Move, mover: Color) {
     }
 }
 
+/// Export both accumulators as a flat vector, with the side-to-move
+/// perspective first and the opponent perspective second.
+pub fn snapshot(acc: &[Accumulator; 2], stm: Color) -> [i16; 2 * HIDDEN_SIZE] {
+    let (us, them) = match stm {
+        Color::White => (&acc[0], &acc[1]),
+        Color::Black => (&acc[1], &acc[0]),
+    };
+
+    let mut values = [0i16; 2 * HIDDEN_SIZE];
+    values[..HIDDEN_SIZE].copy_from_slice(&us.vals);
+    values[HIDDEN_SIZE..].copy_from_slice(&them.vals);
+    values
+}
+
 pub fn evaluate(acc: &[Accumulator; 2], stm: Color) -> i32 {
     let (us, them) = match stm {
         Color::White => (&acc[0], &acc[1]),
