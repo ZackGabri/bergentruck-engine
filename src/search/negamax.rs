@@ -236,7 +236,7 @@ impl Negamax {
             self.stack[ply].static_eval = None;
             None
         } else {
-            let eval = if tt_hit && tt_entry.static_eval != -MATE_SCORE && !is_root {
+            let eval = if tt_entry.hash == hash && tt_entry.static_eval != -MATE_SCORE {
                 tt_entry.static_eval
             } else {
                 self.static_eval(position, ply)
@@ -714,12 +714,6 @@ impl Negamax {
         let tt_entry = transposition_table::get(hash);
         let tt_hit = tt_entry.hash == hash;
 
-        let static_eval = if tt_hit && tt_entry.static_eval != -MATE_SCORE {
-            tt_entry.static_eval
-        } else {
-            self.static_eval(position, ply)
-        };
-
         if tt_hit && !pv_node && tt_entry.score.abs() < MATE_THRESHOLD {
             match tt_entry.bound {
                 TTBound::Exact => return tt_entry.score,
@@ -728,6 +722,12 @@ impl Negamax {
                 _ => {}
             }
         }
+
+        let static_eval = if tt_hit && tt_entry.static_eval != -MATE_SCORE {
+            tt_entry.static_eval
+        } else {
+            self.static_eval(position, ply)
+        };
 
         let mut best_value = static_eval;
         if best_value >= beta {
