@@ -451,6 +451,9 @@ impl Negamax {
                 if score < sbeta {
                     // Singular due to no cut-offs produced
                     extension = 1;
+                } else if !pv_node && score >= beta {
+                    // Multicut, i think.
+                    return score;
                 }
             }
 
