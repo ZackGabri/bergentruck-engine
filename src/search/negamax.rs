@@ -462,6 +462,9 @@ impl Negamax {
                         self.stack[ply].dextensions += 1;
                         extension += 1;
                     }
+                } else if !pv_node && score >= beta {
+                    // Multicut, i think.
+                    return score;
                 }
             }
 
