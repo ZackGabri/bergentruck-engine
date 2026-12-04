@@ -21,7 +21,7 @@ fn tt() -> &'static GlobalTT {
 }
 
 #[inline(always)]
-pub fn get(hash: TTHash) -> TTEntry {
+pub fn get<'a>(hash: TTHash) -> &'a TTEntry {
     unsafe { (*tt().0.get()).get(hash) }
 }
 
@@ -82,8 +82,8 @@ impl TTable {
     }
 
     #[inline(always)]
-    pub fn get(&self, hash: TTHash) -> TTEntry {
-        self.table[self.get_index(&hash)]
+    pub fn get(&self, hash: TTHash) -> &TTEntry {
+        &self.table[self.get_index(&hash)]
     }
 
     #[inline(always)]
@@ -99,7 +99,7 @@ impl TTable {
     #[inline(always)]
     pub fn put(&mut self, hash: TTHash, entry: TTEntry) {
         let index = self.get_index(&hash);
-        let prev_entry = self.table[index];
+        let prev_entry = &self.table[index];
 
         let no_existing_entry = prev_entry.hash.0 == 0;
         let is_hash_collision = prev_entry.hash != hash;
@@ -170,7 +170,7 @@ pub enum TTBound {
     Lower,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct TTEntry {
     pub hash: TTHash,
     pub bound: TTBound,
