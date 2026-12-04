@@ -148,7 +148,7 @@ fn feature_index(perspective: Color, piece: (Color, Role), sq: Square) -> usize 
 }
 
 impl Accumulator {
-    pub fn default() -> Self {
+    pub const fn default() -> Self {
         NNUE.feature_bias
     }
 
@@ -296,4 +296,31 @@ pub fn evaluate(acc: &[Accumulator; 2], stm: Color) -> i32 {
         Color::Black => (&acc[1], &acc[0]),
     };
     NNUE.evaluate(us, them)
+}
+
+#[derive(Clone)]
+#[repr(C, align(64))]
+pub struct AccEntry {
+    pub accs: [Accumulator; 2],
+    pub computed: bool,
+    pub mov: Option<Move>, // None = null move
+    pub mover: Color,
+}
+
+impl AccEntry {
+    pub const fn new() -> Self {
+        Self {
+            accs: [Accumulator::default(); 2],
+            computed: false,
+            mov: None,
+            mover: Color::White,
+        }
+    }
+
+    #[inline(always)]
+    pub fn set_pending(&mut self, mov: Option<Move>, mover: Color) {
+        self.computed = false;
+        self.mov = mov;
+        self.mover = mover;
+    }
 }

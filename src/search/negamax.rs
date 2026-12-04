@@ -121,7 +121,8 @@ pub struct Negamax {
     cont_history: Box<[[[[[[i32; 64]; 6]; 64]; 6]; 2]; CONT_HISTORY_SIZE]>,
     stack: [MoveStackEntry; MAX_PLY],
     killer_move_table: [KillerMoves; MAX_PLY],
-    accumulators: Box<[[network::Accumulator; 2]; MAX_PLY]>,
+
+    accumulators: Box<[network::AccEntry; MAX_PLY]>,
 
     pub max_hard_nodes: Option<u64>, // maximum number of nodes to search
     pub hard_deadline: Option<minstant::Instant>, // deadline for the search to stop at
@@ -140,7 +141,7 @@ impl Negamax {
 
             stack: [MoveStackEntry::default(); MAX_PLY],
             killer_move_table: [KillerMoves::default(); MAX_PLY],
-            accumulators: Box::new([[network::Accumulator::default(); 2]; MAX_PLY]),
+            accumulators: Box::new([const { network::AccEntry::new() }; MAX_PLY]),
 
             max_hard_nodes: None,
             hard_deadline: None,
@@ -162,7 +163,8 @@ impl Negamax {
         cut_node: bool,
     ) -> i32 {
         if ply == 0 {
-            self.accumulators[0] = network::refresh(position);
+            self.accumulators[0].accs = network::refresh(position);
+            self.accumulators[0].computed = true;
         }
 
         let in_check = position.is_check();
@@ -298,7 +300,7 @@ impl Negamax {
                     self.stack[ply].mov = None;
 
                     let null_position = position.clone().swap_turn().unwrap();
-                    self.accumulators[ply + 1] = self.accumulators[ply];
+                    self.accumulators[ply + 1].set_pending(None, turn);
                     // Ethereal tech to scale NMP reduction based on eval - beta.
                     let eval_reduction = ((static_eval - beta) / 191).min(3) as usize; // capped at 3 extra ply
                     let reduction = 3 + depth / 3 + eval_reduction;
@@ -471,8 +473,7 @@ impl Negamax {
                 depth
             };
 
-            let (src, dst) = self.accumulators.split_at_mut(ply + 1);
-            network::apply_move(&src[ply], &mut dst[0], &mov, turn);
+            self.accumulators[ply + 1].set_pending(Some(mov), turn);
 
             let mut score = -MATE_SCORE;
             child_pv.length = 0;
@@ -668,8 +669,30 @@ impl Negamax {
         #[cfg(debug_assertions)]
         crate::search::STATIC_EVAL_CALLS.fetch_add(1, Ordering::Relaxed);
 
+        if !self.accumulators[ply].computed {
+            // walk back to the last valid accumulator
+            // todo: save last valid accumulator to skip this step
+            let mut start = ply;
+            while !self.accumulators[start - 1].computed {
+                start -= 1;
+            }
+
+            // roll forward
+            for p in start..=ply {
+                let (lo, hi) = self.accumulators.split_at_mut(p);
+                let parent = &lo[p - 1];
+                let cur = &mut hi[0];
+
+                match cur.mov {
+                    Some(m) => network::apply_move(&parent.accs, &mut cur.accs, &m, cur.mover),
+                    None => cur.accs = parent.accs, // null move: same pieces
+                }
+                cur.computed = true;
+            }
+        }
+
         // super::eval::evaluate(position)
-        network::evaluate(&self.accumulators[ply], position.turn())
+        network::evaluate(&self.accumulators[ply].accs, position.turn())
     }
 
     pub fn has_reached_limit(&self) -> bool {
@@ -756,8 +779,7 @@ impl Negamax {
             }
 
             let mut position = position.clone();
-            let (src, dst) = self.accumulators.split_at_mut(ply + 1);
-            network::apply_move(&src[ply], &mut dst[0], &capture, position.turn());
+            self.accumulators[ply + 1].set_pending(Some(capture), position.turn());
             position.play_unchecked(capture);
 
             let score = -self.quiescence(&position, &mut -beta, -*alpha, ply + 1, pv_node);
