@@ -453,8 +453,11 @@ impl Negamax {
                     // Singular due to no cut-offs produced
                     extension = 1;
                 } else if !pv_node && score >= beta {
-                    // Multicut, i think.
+                    // Multicut
                     return score;
+                } else if score >= sbeta {
+                    // "Light multi-cut"
+                    extension = -3 + i32::from(pv_node);
                 }
             }
 
