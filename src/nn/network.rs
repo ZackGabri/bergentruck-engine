@@ -166,23 +166,33 @@ impl Accumulator {
         }
     }
 
-    pub fn add_remove(&mut self, a: usize, r: usize) {
+    pub fn add_remove_from(&mut self, src: &Accumulator, a: usize, r: usize) {
         for i in 0..HIDDEN_SIZE {
+            self.vals[i] = src.vals[i];
             self.vals[i] -= &NNUE.feature_weights[r].vals[i];
             self.vals[i] += &NNUE.feature_weights[a].vals[i];
         }
     }
 
-    pub fn add_remove_remove(&mut self, a: usize, r1: usize, r2: usize) {
+    pub fn add_remove_remove_from(&mut self, src: &Accumulator, a: usize, r1: usize, r2: usize) {
         for i in 0..HIDDEN_SIZE {
+            self.vals[i] = src.vals[i];
             self.vals[i] -= &NNUE.feature_weights[r1].vals[i];
             self.vals[i] -= &NNUE.feature_weights[r2].vals[i];
             self.vals[i] += &NNUE.feature_weights[a].vals[i];
         }
     }
 
-    pub fn add_add_remove_remove(&mut self, a1: usize, a2: usize, r1: usize, r2: usize) {
+    pub fn add_add_remove_remove_from(
+        &mut self,
+        src: &Accumulator,
+        a1: usize,
+        a2: usize,
+        r1: usize,
+        r2: usize,
+    ) {
         for i in 0..HIDDEN_SIZE {
+            self.vals[i] = src.vals[i];
             self.vals[i] -= &NNUE.feature_weights[r1].vals[i];
             self.vals[i] -= &NNUE.feature_weights[r2].vals[i];
             self.vals[i] += &NNUE.feature_weights[a1].vals[i];
@@ -213,7 +223,7 @@ fn remove_piece(acc: &mut [Accumulator; 2], piece: (Color, Role), sq: Square) {
 }
 
 // Updates both accumulators for `mov`, played by `mover` (the side to move BEFORE the move).
-pub fn apply_move(acc: &mut [Accumulator; 2], mov: &Move, mover: Color) {
+pub fn apply_move(src: &[Accumulator; 2], dst: &mut [Accumulator; 2], mov: &Move, mover: Color) {
     for color in Color::ALL {
         // for some reason black = 0 and white = 1, so we use is_black() to get the index
         let acc_index = color.is_black() as usize;
@@ -227,13 +237,15 @@ pub fn apply_move(acc: &mut [Accumulator; 2], mov: &Move, mover: Color) {
                 promotion,
             } => {
                 if let Some(captured) = capture {
-                    acc[acc_index].add_remove_remove(
+                    dst[acc_index].add_remove_remove_from(
+                        &src[acc_index],
                         feature_index(color, (mover, promotion.unwrap_or(role)), to), // add
                         feature_index(color, (mover, role), from),                    // remove
                         feature_index(color, (!mover, captured), to),                 // remove
                     );
                 } else {
-                    acc[acc_index].add_remove(
+                    dst[acc_index].add_remove_from(
+                        &src[acc_index],
                         feature_index(color, (mover, promotion.unwrap_or(role)), to), // add
                         feature_index(color, (mover, role), from),                    // remove
                     );
@@ -243,9 +255,10 @@ pub fn apply_move(acc: &mut [Accumulator; 2], mov: &Move, mover: Color) {
                 // the captured pawn sits on the destination file, on the mover's starting rank
                 let capt = Square::from_coords(to.file(), from.rank());
 
-                acc[acc_index].add_remove_remove(
-                    feature_index(color, (mover, Role::Pawn), to),    // add
-                    feature_index(color, (mover, Role::Pawn), from),  // remove
+                dst[acc_index].add_remove_remove_from(
+                    &src[acc_index],
+                    feature_index(color, (mover, Role::Pawn), to), // add
+                    feature_index(color, (mover, Role::Pawn), from), // remove
                     feature_index(color, (!mover, Role::Pawn), capt), // remove
                 );
             }
@@ -264,7 +277,8 @@ pub fn apply_move(acc: &mut [Accumulator; 2], mov: &Move, mover: Color) {
                     )
                 };
 
-                acc[acc_index].add_add_remove_remove(
+                dst[acc_index].add_add_remove_remove_from(
+                    &src[acc_index],
                     feature_index(color, (mover, Role::King), king_to), // add
                     feature_index(color, (mover, Role::Rook), rook_to), // add
                     feature_index(color, (mover, Role::King), king),    // remove

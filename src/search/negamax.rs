@@ -468,8 +468,8 @@ impl Negamax {
                 depth
             };
 
-            self.accumulators[ply + 1] = self.accumulators[ply];
-            network::apply_move(&mut self.accumulators[ply + 1], &mov, turn);
+            let (src, dst) = self.accumulators.split_at_mut(ply + 1);
+            network::apply_move(&src[ply], &mut dst[0], &mov, turn);
 
             let mut score = -MATE_SCORE;
             child_pv.length = 0;
@@ -750,8 +750,8 @@ impl Negamax {
             }
 
             let mut position = position.clone();
-            self.accumulators[ply + 1] = self.accumulators[ply];
-            network::apply_move(&mut self.accumulators[ply + 1], &capture, position.turn());
+            let (src, dst) = self.accumulators.split_at_mut(ply + 1);
+            network::apply_move(&src[ply], &mut dst[0], &capture, position.turn());
             position.play_unchecked(capture);
 
             let score = -self.quiescence(&position, &mut -beta, -*alpha, ply + 1, pv_node);
