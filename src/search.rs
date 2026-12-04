@@ -146,7 +146,7 @@ pub fn search(
 
         let mut iter_pv = PVariation::default(); // don't reuse pv from previous iteration, since it 
         // may be invalid if the search fails
-        let score = negamax.negamax(position, depth, 0, alpha, beta, &mut iter_pv, true);
+        let score = negamax.negamax(position, depth, 0, alpha, beta, &mut iter_pv, true, false);
 
         if negamax.has_reached_limit() {
             if depth == 1 {
