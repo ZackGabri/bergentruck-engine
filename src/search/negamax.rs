@@ -159,6 +159,7 @@ impl Negamax {
         beta: i32,
         pv: &mut PVariation,
         pv_node: bool,
+        cut_node: bool,
     ) -> i32 {
         if ply == 0 {
             self.accumulators[0] = network::refresh(position);
@@ -310,6 +311,7 @@ impl Negamax {
                         -beta + 1,
                         pv,
                         false,
+                        false,
                     );
 
                     // Make sure it's not a mate score
@@ -443,6 +445,7 @@ impl Negamax {
                     sbeta,
                     &mut singular_pv,
                     false,
+                    cut_node,
                 );
                 self.stack[ply].excluded = None;
 
@@ -499,6 +502,7 @@ impl Negamax {
                     -alpha,
                     &mut child_pv,
                     false,
+                    !cut_node,
                 );
 
                 // if LMR fails high then do a full search instead
@@ -510,6 +514,7 @@ impl Negamax {
                         -alpha - 1,
                         -alpha,
                         &mut child_pv,
+                        false,
                         false,
                     );
                 }
@@ -525,6 +530,7 @@ impl Negamax {
                     -alpha,
                     &mut child_pv,
                     true,
+                    !pv_node && !cut_node,
                 );
             }
 
