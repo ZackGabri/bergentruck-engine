@@ -1,4 +1,4 @@
-use shakmaty::{Chess, Color, File, Move, Piece, Position, Role, Square};
+use shakmaty::{Chess, Color, File, Move, Position, Role, Square};
 
 #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
 use std::arch::x86_64::*;
@@ -127,15 +127,24 @@ pub struct Accumulator {
 }
 
 // Index into the 768 inputs, as seen from `perspective`.
-fn feature_index(perspective: Color, piece: Piece, sq: Square) -> usize {
-    let piece_type = piece.role as usize - 1; // shakmaty: Pawn = 1 .. King = 6
+fn feature_index(perspective: Color, piece: (Color, Role), sq: Square) -> usize {
+    let piece_type = piece.1 as usize - 1; // shakmaty: Pawn = 1 .. King = 6
     // Our pieces occupy 0..384, enemy pieces 384..768
-    let side = if piece.color == perspective { 0 } else { 384 };
+    let side = if piece.0 == perspective { 0 } else { 384 };
     let square = match perspective {
         Color::White => sq as usize,
         Color::Black => sq as usize ^ 56, // flip vertically for Black
     };
-    side + 64 * piece_type + square
+
+    let index = side + 64 * piece_type + square;
+
+    unsafe {
+        // a promise to the compiler that index is always < 768
+        // makes it avoid bound checks when indexing Network.feature_weights
+        std::hint::assert_unchecked(index < 768);
+    }
+
+    index
 }
 
 impl Accumulator {
@@ -145,23 +154,39 @@ impl Accumulator {
 
     /// Add a feature to an accumulator.
     pub fn add_feature(&mut self, feature_idx: usize, net: &Network) {
-        for (i, d) in self
-            .vals
-            .iter_mut()
-            .zip(&net.feature_weights[feature_idx].vals)
-        {
-            *i += *d
+        for i in 0..HIDDEN_SIZE {
+            self.vals[i] += net.feature_weights[feature_idx].vals[i];
         }
     }
 
     /// Remove a feature from an accumulator.
     pub fn remove_feature(&mut self, feature_idx: usize, net: &Network) {
-        for (i, d) in self
-            .vals
-            .iter_mut()
-            .zip(&net.feature_weights[feature_idx].vals)
-        {
-            *i -= *d
+        for i in 0..HIDDEN_SIZE {
+            self.vals[i] -= net.feature_weights[feature_idx].vals[i];
+        }
+    }
+
+    pub fn add_remove(&mut self, a: usize, r: usize) {
+        for i in 0..HIDDEN_SIZE {
+            self.vals[i] -= &NNUE.feature_weights[r].vals[i];
+            self.vals[i] += &NNUE.feature_weights[a].vals[i];
+        }
+    }
+
+    pub fn add_remove_remove(&mut self, a: usize, r1: usize, r2: usize) {
+        for i in 0..HIDDEN_SIZE {
+            self.vals[i] -= &NNUE.feature_weights[r1].vals[i];
+            self.vals[i] -= &NNUE.feature_weights[r2].vals[i];
+            self.vals[i] += &NNUE.feature_weights[a].vals[i];
+        }
+    }
+
+    pub fn add_add_remove_remove(&mut self, a1: usize, a2: usize, r1: usize, r2: usize) {
+        for i in 0..HIDDEN_SIZE {
+            self.vals[i] -= &NNUE.feature_weights[r1].vals[i];
+            self.vals[i] -= &NNUE.feature_weights[r2].vals[i];
+            self.vals[i] += &NNUE.feature_weights[a1].vals[i];
+            self.vals[i] += &NNUE.feature_weights[a2].vals[i];
         }
     }
 }
@@ -171,127 +196,83 @@ impl Accumulator {
 pub fn refresh(position: &Chess) -> [Accumulator; 2] {
     let mut acc = [Accumulator::default(); 2];
     for (sq, piece) in position.board().iter() {
-        add_piece(&mut acc, piece, sq);
+        add_piece(&mut acc, (piece.color, piece.role), sq);
     }
     acc
 }
 
-fn add_piece(acc: &mut [Accumulator; 2], piece: Piece, sq: Square) {
+fn add_piece(acc: &mut [Accumulator; 2], piece: (Color, Role), sq: Square) {
     acc[0].add_feature(feature_index(Color::White, piece, sq), &NNUE);
     acc[1].add_feature(feature_index(Color::Black, piece, sq), &NNUE);
 }
 
-fn remove_piece(acc: &mut [Accumulator; 2], piece: Piece, sq: Square) {
+#[allow(unused)]
+fn remove_piece(acc: &mut [Accumulator; 2], piece: (Color, Role), sq: Square) {
     acc[0].remove_feature(feature_index(Color::White, piece, sq), &NNUE);
     acc[1].remove_feature(feature_index(Color::Black, piece, sq), &NNUE);
 }
 
 // Updates both accumulators for `mov`, played by `mover` (the side to move BEFORE the move).
 pub fn apply_move(acc: &mut [Accumulator; 2], mov: &Move, mover: Color) {
-    match *mov {
-        Move::Normal {
-            role,
-            from,
-            capture,
-            to,
-            promotion,
-        } => {
-            remove_piece(acc, Piece { color: mover, role }, from);
-            if let Some(captured) = capture {
-                remove_piece(
-                    acc,
-                    Piece {
-                        color: !mover,
-                        role: captured,
-                    },
-                    to,
+    for color in Color::ALL {
+        // for some reason black = 0 and white = 1, so we use is_black() to get the index
+        let acc_index = color.is_black() as usize;
+
+        match *mov {
+            Move::Normal {
+                role,
+                from,
+                capture,
+                to,
+                promotion,
+            } => {
+                if let Some(captured) = capture {
+                    acc[acc_index].add_remove_remove(
+                        feature_index(color, (mover, promotion.unwrap_or(role)), to), // add
+                        feature_index(color, (mover, role), from),                    // remove
+                        feature_index(color, (!mover, captured), to),                 // remove
+                    );
+                } else {
+                    acc[acc_index].add_remove(
+                        feature_index(color, (mover, promotion.unwrap_or(role)), to), // add
+                        feature_index(color, (mover, role), from),                    // remove
+                    );
+                }
+            }
+            Move::EnPassant { from, to } => {
+                // the captured pawn sits on the destination file, on the mover's starting rank
+                let capt = Square::from_coords(to.file(), from.rank());
+
+                acc[acc_index].add_remove_remove(
+                    feature_index(color, (mover, Role::Pawn), to),    // add
+                    feature_index(color, (mover, Role::Pawn), from),  // remove
+                    feature_index(color, (!mover, Role::Pawn), capt), // remove
                 );
             }
-            add_piece(
-                acc,
-                Piece {
-                    color: mover,
-                    role: promotion.unwrap_or(role),
-                },
-                to,
-            );
+            Move::Castle { king, rook } => {
+                // shakmaty stores castling as king square -> rook square
+                let rank = king.rank();
+                let (king_to, rook_to) = if (rook as u32) > (king as u32) {
+                    (
+                        Square::from_coords(File::G, rank),
+                        Square::from_coords(File::F, rank),
+                    )
+                } else {
+                    (
+                        Square::from_coords(File::C, rank),
+                        Square::from_coords(File::D, rank),
+                    )
+                };
+
+                acc[acc_index].add_add_remove_remove(
+                    feature_index(color, (mover, Role::King), king_to), // add
+                    feature_index(color, (mover, Role::Rook), rook_to), // add
+                    feature_index(color, (mover, Role::King), king),    // remove
+                    feature_index(color, (mover, Role::Rook), rook),    // remove
+                );
+            }
+            Move::Put { .. } => unreachable!("Poor truck doesn't understand this move..."),
         }
-        Move::EnPassant { from, to } => {
-            // the captured pawn sits on the destination file, on the mover's starting rank
-            let captured_sq = Square::from_coords(to.file(), from.rank());
-            remove_piece(
-                acc,
-                Piece {
-                    color: mover,
-                    role: Role::Pawn,
-                },
-                from,
-            );
-            remove_piece(
-                acc,
-                Piece {
-                    color: !mover,
-                    role: Role::Pawn,
-                },
-                captured_sq,
-            );
-            add_piece(
-                acc,
-                Piece {
-                    color: mover,
-                    role: Role::Pawn,
-                },
-                to,
-            );
-        }
-        Move::Castle { king, rook } => {
-            // shakmaty stores castling as king square -> rook square
-            let rank = king.rank();
-            let (king_to, rook_to) = if (rook as u32) > (king as u32) {
-                (
-                    Square::from_coords(File::G, rank),
-                    Square::from_coords(File::F, rank),
-                )
-            } else {
-                (
-                    Square::from_coords(File::C, rank),
-                    Square::from_coords(File::D, rank),
-                )
-            };
-            remove_piece(
-                acc,
-                Piece {
-                    color: mover,
-                    role: Role::King,
-                },
-                king,
-            );
-            remove_piece(
-                acc,
-                Piece {
-                    color: mover,
-                    role: Role::Rook,
-                },
-                rook,
-            );
-            add_piece(
-                acc,
-                Piece {
-                    color: mover,
-                    role: Role::King,
-                },
-                king_to,
-            );
-            add_piece(
-                acc,
-                Piece {
-                    color: mover,
-                    role: Role::Rook,
-                },
-                rook_to,
-            );
-        }
-        Move::Put { .. } => unreachable!("Poor truck doesn't understand this move..."),
     }
 }
 
