@@ -455,6 +455,9 @@ impl Negamax {
                 } else if !pv_node && score >= beta {
                     // Multicut, i think.
                     return score;
+                } else if cut_node {
+                    // Negative extension (didn't fail-low on cut node)
+                    extension = -2;
                 }
             }
 
@@ -466,7 +469,7 @@ impl Negamax {
 
             // Apply extension
             let new_depth = if move_index == 0 {
-                depth + extension as usize
+                ((depth as i32) + extension).max(0) as usize
             } else {
                 depth
             };
