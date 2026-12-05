@@ -474,7 +474,7 @@ impl Negamax {
             let (src, dst) = self.accumulators.split_at_mut(ply + 1);
             network::apply_move(&src[ply], &mut dst[0], &mov, turn);
 
-            let mut score = -MATE_SCORE;
+            let mut score;
             child_pv.length = 0;
 
             /*
