@@ -477,9 +477,26 @@ impl Negamax {
             let mut score = -MATE_SCORE;
             child_pv.length = 0;
 
-            // Principal variation search (PVS)
+            /*
+                Principal variation search (PVS)
+             */
+
+            // First move
+            if move_index == 0 {
+                score = -self.negamax(
+                    &child_position,
+                    new_depth - 1,
+                    ply + 1,
+                    -beta,
+                    -alpha,
+                    &mut child_pv,
+                    pv_node,
+                    !pv_node && !cut_node,
+                );
+            }
+
             // If we are in a non-PV node, OR we are in a PV-node examining moves after the 1st legal move
-            if !pv_node || move_index > 0 {
+            else {
                 // Late move reductions (LMR)
                 let lmr_conditions = !in_check
                     && depth >= 3
@@ -502,7 +519,7 @@ impl Negamax {
                     -alpha,
                     &mut child_pv,
                     false,
-                    !cut_node,
+                    true,
                 );
 
                 // if LMR fails high then do a full search instead
@@ -515,23 +532,24 @@ impl Negamax {
                         -alpha,
                         &mut child_pv,
                         false,
+                        !cut_node,
+                    );
+                }
+
+                // If we failed completely (new best move / PV), then do full-window search
+                if score > alpha && score < beta {
+                    score = -self.negamax(
+                        &child_position,
+                        new_depth - 1,
+                        ply + 1,
+                        -beta,
+                        -alpha,
+                        &mut child_pv,
+                        pv_node,
                         false,
                     );
                 }
-            }
 
-            // We are in a PV node and either it's the first legal move, OR the ZWS failed high
-            if pv_node && (move_index == 0 || score > alpha) {
-                score = -self.negamax(
-                    &child_position,
-                    new_depth - 1,
-                    ply + 1,
-                    -beta,
-                    -alpha,
-                    &mut child_pv,
-                    true,
-                    !pv_node && !cut_node,
-                );
             }
 
             if score > max {
