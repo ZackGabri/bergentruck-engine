@@ -288,7 +288,7 @@ impl Negamax {
                 }
             }
 
-            // null move pruning
+            // null move pruning 
             if depth >= 3 && cut_node {
                 // Make sure it's not king and pawn endgame
                 let board = position.board();
