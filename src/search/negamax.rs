@@ -482,7 +482,7 @@ impl Negamax {
              */
 
             // First move
-            if pv_node && move_index == 0 {
+            if move_index == 0 {
                 score = -self.negamax(
                     &child_position,
                     new_depth - 1,
@@ -490,7 +490,7 @@ impl Negamax {
                     -beta,
                     -alpha,
                     &mut child_pv,
-                    true,
+                    pv_node,
                     !pv_node && !cut_node,
                 );
             }
@@ -519,7 +519,7 @@ impl Negamax {
                     -alpha,
                     &mut child_pv,
                     false,
-                    !cut_node,
+                    true,
                 );
 
                 // if LMR fails high then do a full search instead
@@ -532,7 +532,7 @@ impl Negamax {
                         -alpha,
                         &mut child_pv,
                         false,
-                        false,
+                        !cut_node,
                     );
                 }
 
@@ -545,7 +545,7 @@ impl Negamax {
                         -beta,
                         -alpha,
                         &mut child_pv,
-                        true,
+                        pv_node,
                         false,
                     );
                 }
