@@ -325,7 +325,11 @@ impl Negamax {
         // Internal iterative reductions (IIR)
         // If the position has not been searched yet (i.e. no hash move), we try searching with reduced
         // depth to record a move that we can later re-use.
-        if depth >= 6 && !in_check && pv_node && (!tt_hit || tt_entry.depth <= depth - 5) {
+        if (pv_node || cut_node)
+            && depth >= 6
+            && !in_check
+            && (!tt_hit || tt_entry.depth <= depth - 5)
+        {
             depth -= 1;
         }
 
