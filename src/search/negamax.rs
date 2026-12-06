@@ -505,7 +505,8 @@ impl Negamax {
                     && !self.killer_move_table[ply].contains_move(mov);
 
                 let lmr_reduction = if lmr_conditions {
-                    get_lmr_table()[improving as usize][depth][move_index]
+                    // reduce more on cut-nodes
+                    get_lmr_table()[improving as usize][depth][move_index] + u8::from(cut_node)
                 } else {
                     0
                 } as usize;
