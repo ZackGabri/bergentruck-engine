@@ -333,6 +333,85 @@ impl Negamax {
             depth -= 1;
         }
 
+        // Probcut pruning
+        // If we have a good capture that causes a cutoff with an adjusted beta value at a
+        // reduced search depth, we expect that it will cause a similar cutoff at this search depth,
+        // with a normal beta value
+        // (Explanation taken from Ethereal)
+        let probcut_depth = 5;
+        let probcut_margin = (beta + 176 - i32::from(improving) * 78).min(MATE_THRESHOLD - 1);
+        if !pv_node
+            && depth >= probcut_depth
+            && !in_check
+            && excluded.is_none()
+            && beta.abs() < MATE_THRESHOLD
+            && (!tt_hit || tt_entry.score > probcut_margin || tt_entry.depth < depth - 3)
+        {
+            let mut captures = position.capture_moves();
+            self.sort_captures(&mut captures);
+            let static_eval = unsafe { static_eval.unwrap_unchecked() };
+            let mut score = static_eval;
+
+            for capture in captures {
+                // Skip moves that don't maintain margin
+                if !super::see::see(position, &capture, probcut_margin - static_eval) {
+                    continue;
+                }
+
+                let mut position = position.clone();
+                let (src, dst) = self.accumulators.split_at_mut(ply + 1);
+                network::apply_move(&src[ply], &mut dst[0], &capture, position.turn());
+                position.play_unchecked(capture);
+
+                // For high depths, verify the move first with qsearch
+                if depth >= 2 * probcut_depth {
+                    score = -self.quiescence(
+                        &position,
+                        &mut -probcut_margin,
+                        -probcut_margin + 1,
+                        ply + 1,
+                        false,
+                    );
+                }
+
+                // For low depths, or after the above, verify with a reduced search
+                if depth < 2 * probcut_depth || score > probcut_margin {
+                    score = -self.negamax(
+                        &position,
+                        depth - 4,
+                        ply + 1,
+                        -probcut_margin,
+                        -probcut_margin + 1,
+                        pv,
+                        false,
+                        !cut_node,
+                    );
+
+                }
+
+                // Store an entry if we don't have a better one already
+                if score >= probcut_margin && (!tt_hit || tt_entry.depth < depth - 3) {
+                    transposition_table::put(
+                        hash,
+                        TTEntry {
+                            hash,
+                            depth,
+                            bound: TTBound::Lower,
+                            best_move: Some(capture),
+                            static_eval: static_eval,
+                            score: score,
+                            generation: transposition_table::get_age(),
+                        },
+                    );
+                }
+
+                // Probcut failed high verifying the cut-off
+                if score >= probcut_margin {
+                    return score;
+                }
+            }
+        }
+
         let mut max = -MATE_SCORE;
 
         let moves = self.get_sorted_moves(position, ply, &tt_entry.best_move);
@@ -482,8 +561,8 @@ impl Negamax {
             child_pv.length = 0;
 
             /*
-                Principal variation search (PVS)
-             */ 
+               Principal variation search (PVS)
+            */
 
             // First move
             if move_index == 0 {
@@ -498,7 +577,6 @@ impl Negamax {
                     !pv_node && !cut_node,
                 );
             }
-
             // If we are in a non-PV node, OR we are in a PV-node examining moves after the 1st legal move
             else {
                 // Late move reductions (LMR)
@@ -554,7 +632,6 @@ impl Negamax {
                         false,
                     );
                 }
-
             }
 
             if score > max {
