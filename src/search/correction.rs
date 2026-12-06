@@ -42,6 +42,7 @@ impl CorrectionTable {
 pub struct CorrectionHistory {
     pub pawn_corr: CorrectionTable,
     pub nonpawn_corr: [CorrectionTable; 2],
+    pub minor_corr: CorrectionTable,
 }
 
 impl CorrectionHistory {
@@ -63,6 +64,10 @@ impl CorrectionHistory {
         let nonpawn_key_b = nonpawn_hash(board, Black);
         self.nonpawn_corr[White as usize].update(turn, nonpawn_key_w, nonpawn_bonus);
         self.nonpawn_corr[Black as usize].update(turn, nonpawn_key_b, nonpawn_bonus);
+
+        let minor_bonus = (197 * depth as i32 * diff / 99).clamp(-4514, 3552);
+        let minor_key = minor_hash(board);
+        self.minor_corr.update(turn, minor_key, minor_bonus);
     }
 
     #[inline(always)]
@@ -73,12 +78,14 @@ impl CorrectionHistory {
         let pawn_history = self.pawn_corr.get(turn, pawn_hash(board));
         let white_history = self.nonpawn_corr[White as usize].get(turn, nonpawn_hash(board, White));
         let black_history = self.nonpawn_corr[Black as usize].get(turn, nonpawn_hash(board, Black));
+        let minor_history = self.minor_corr.get(turn, minor_hash(board));
 
         let pawn_value = pawn_history * 100 / 70;
         let white_value = white_history * 100 / 72;
         let black_value = black_history * 100 / 72;
+        let minor_value = minor_history * 100 / 63;
 
-        (pawn_value + white_value + black_value) / CORR_GRAIN
+        (pawn_value + white_value + black_value + minor_value) / CORR_GRAIN
     }
 }
 
@@ -100,5 +107,16 @@ pub fn nonpawn_hash(board: &Board, color: Color) -> TTHash {
     for role in [Knight, Bishop, Rook, Queen, King] {
         h ^= piece_hash(board, Piece { color, role });
     }
+    h
+}
+
+pub fn minor_hash(board: &Board) -> TTHash {
+    let mut h = TTHash::from(0);
+
+    for role in [Knight, Bishop] {
+        h ^= piece_hash(board, Piece { color: White, role });
+        h ^= piece_hash(board, Piece { color: Black, role });
+    }
+
     h
 }
