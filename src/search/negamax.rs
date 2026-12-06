@@ -865,8 +865,8 @@ impl Negamax {
             if !pv_node && !is_mate && !in_check {
                 if best_value < futility_margin {
                     best_value = futility_margin;
+                    continue;
                 }
-                continue;
             }
 
             let (src, dst) = self.accumulators.split_at_mut(ply + 1);
