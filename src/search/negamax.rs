@@ -4,6 +4,7 @@ use std::sync::{Arc, OnceLock};
 use shakmaty::{Chess, Move, MoveList, Position};
 
 use crate::nn::network;
+use crate::search::correction::CorrectionHistory;
 use crate::search::repetition::RepetitionTable;
 use crate::search::{MATE_SCORE, MATE_THRESHOLD, MAX_PLY};
 use crate::transposition_table::{self, TTBound, TTEntry};
@@ -119,6 +120,7 @@ pub struct Negamax {
     /// Usage: `cont_history[ply][color][previous_piece][previous_to][current_piece][current_to]`
     /// index
     cont_history: Box<[[[[[[i32; 64]; 6]; 64]; 6]; 2]; CONT_HISTORY_SIZE]>,
+    correction_history: CorrectionHistory,
     stack: [MoveStackEntry; MAX_PLY],
     killer_move_table: [KillerMoves; MAX_PLY],
     accumulators: Box<[[network::Accumulator; 2]; MAX_PLY]>,
@@ -137,7 +139,7 @@ impl Negamax {
 
             quiet_history: [[[0; 64]; 64]; 2],
             cont_history: unsafe { Box::new_zeroed().assume_init() },
-
+            correction_history: CorrectionHistory::new(),
             stack: [MoveStackEntry::default(); MAX_PLY],
             killer_move_table: [KillerMoves::default(); MAX_PLY],
             accumulators: Box::new([[network::Accumulator::default(); 2]; MAX_PLY]),
@@ -232,16 +234,20 @@ impl Negamax {
             }
         }
 
-        let static_eval = if in_check {
+        let (static_eval, raw_eval) = if in_check {
             self.stack[ply].improving = false;
             self.stack[ply].static_eval = None;
-            None
+            (None, None)
         } else {
-            let eval = if tt_entry.hash == hash && tt_entry.static_eval != -MATE_SCORE {
+            // TT stores the raw  eval
+            let raw = if tt_entry.hash == hash && tt_entry.static_eval != -MATE_SCORE {
                 tt_entry.static_eval
             } else {
                 self.static_eval(position, ply)
             };
+            let correction = self.correction_history.correction(position);
+            let eval = raw + correction;
+
             self.stack[ply].static_eval = Some(eval);
 
             let past_eval = if ply >= 2 && self.stack[ply - 2].static_eval.is_some() {
@@ -258,9 +264,8 @@ impl Negamax {
             };
 
             self.stack[ply].improving = improving;
-            Some(eval)
+            (Some(eval), Some(raw))
         };
-
         let improving = self.stack[ply].improving;
         let turn = position.turn();
 
@@ -386,7 +391,6 @@ impl Negamax {
                         false,
                         !cut_node,
                     );
-
                 }
 
                 // Store an entry if we don't have a better one already
@@ -398,8 +402,8 @@ impl Negamax {
                             depth,
                             bound: TTBound::Lower,
                             best_move: Some(capture),
-                            static_eval: static_eval,
-                            score: score,
+                            static_eval: raw_eval.unwrap(), // raw, not corrected
+                            score,
                             generation: transposition_table::get_age(),
                         },
                     );
@@ -681,6 +685,15 @@ impl Negamax {
                 TTBound::Exact
             };
 
+            if let (Some(raw), Some(eval)) = (raw_eval, static_eval)
+                && best_move.is_none_or(|m| !m.is_capture() && !m.is_promotion())
+                && !(bound == TTBound::Lower && max <= eval)
+                && !(bound == TTBound::Upper && max >= eval)
+                && max.abs() < MATE_THRESHOLD
+            {
+                self.correction_history.update(position, depth, raw, max);
+            }
+
             transposition_table::put(
                 hash,
                 TTEntry {
@@ -688,7 +701,7 @@ impl Negamax {
                     depth,
                     bound,
                     best_move,
-                    static_eval: static_eval.unwrap_or(-MATE_SCORE),
+                    static_eval: raw_eval.unwrap_or(-MATE_SCORE), // raw
                     score: max,
                     generation: transposition_table::get_age(),
                 },
@@ -699,7 +712,7 @@ impl Negamax {
     }
 
     #[inline(always)]
-    fn gravity(entry: &mut i32, bonus: i32) {
+    pub fn gravity(entry: &mut i32, bonus: i32) {
         let clamped_bonus = bonus.clamp(-MAX_HISTORY, MAX_HISTORY);
 
         *entry += clamped_bonus - *entry * clamped_bonus.abs() / MAX_HISTORY;
