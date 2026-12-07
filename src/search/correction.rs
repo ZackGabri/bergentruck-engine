@@ -5,7 +5,7 @@ use shakmaty::{Board, Chess, Color, Piece, Position, Role, zobrist::ZobristValue
 use crate::{search::negamax::Negamax, transposition_table::TTHash};
 
 const CORR_SIZE: usize = 16_384;
-const CORR_GRAIN: i32 = 256;
+const CORR_GRAIN: i32 = 280;
 
 pub struct CorrectionTable {
     pub entries: Box<[[i32; CORR_SIZE]; 2]>,
