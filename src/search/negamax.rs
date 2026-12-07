@@ -118,9 +118,11 @@ pub struct Negamax {
     /// Usage: `quiet_history[color][from][to]`
     quiet_history: [[[i32; 64]; 64]; 2],
     /// Usage: `cont_history[ply][color][previous_piece][previous_to][current_piece][current_to]`
-    /// index
     cont_history: Box<[[[[[[i32; 64]; 6]; 64]; 6]; 2]; CONT_HISTORY_SIZE]>,
+    /// Usage: `capture_history[moved_piece][to_square][captured_piece]`
+    capture_history: Box<[[[i32; 6]; 64]; 6]>,
     correction_history: CorrectionHistory,
+
     stack: [MoveStackEntry; MAX_PLY],
     killer_move_table: [KillerMoves; MAX_PLY],
     accumulators: Box<[[network::Accumulator; 2]; MAX_PLY]>,
@@ -139,6 +141,7 @@ impl Negamax {
 
             quiet_history: [[[0; 64]; 64]; 2],
             cont_history: unsafe { Box::new_zeroed().assume_init() },
+            capture_history: unsafe { Box::new_zeroed().assume_init() },
             correction_history: CorrectionHistory::new(),
             stack: [MoveStackEntry::default(); MAX_PLY],
             killer_move_table: [KillerMoves::default(); MAX_PLY],
@@ -432,6 +435,7 @@ impl Negamax {
         let mut best_move = None;
         let mut child_pv = PVariation::default();
         let mut quiets_tried: Vec<Move> = Vec::with_capacity(32);
+        let mut captures_tried: Vec<Move> = Vec::with_capacity(16);
 
         for (move_index, (_, mov, passed_0see)) in moves.into_iter().enumerate() {
             if excluded.is_some_and(|m| m == mov) {
@@ -445,6 +449,7 @@ impl Negamax {
             let is_mate = max.abs() >= crate::search::MATE_THRESHOLD;
             let is_quiet = !mov.is_capture() && !mov.is_promotion();
             let is_killer = self.killer_move_table[ply].contains_move(mov);
+            let is_capture = mov.is_capture();
 
             // Move loop pruning
             if !is_root && !pv_node && !in_check && !is_mate {
@@ -652,9 +657,9 @@ impl Negamax {
             }
 
             if score >= beta {
-                // store quiet moves
+                // history updates (quiet history, capture history, continuation history)
+                let bonus = (depth * depth) as i32;
                 if is_quiet {
-                    let bonus = (depth * depth) as i32;
                     let cont_bonus = (150 * depth - 125) as i32;
 
                     self.update_history(turn, &mov, bonus);
@@ -666,6 +671,13 @@ impl Negamax {
                         self.update_history(turn, q, -bonus);
                         self.update_cont_history(turn, ply, q, -cont_bonus);
                     }
+                } else if is_capture {
+                    self.update_capture_history(&mov, bonus);
+                }
+
+                // all captures are penalized regardless of the move that caused the cut off
+                for c in &captures_tried {
+                    self.update_capture_history(c, -bonus);
                 }
 
                 break;
@@ -673,6 +685,8 @@ impl Negamax {
 
             if is_quiet {
                 quiets_tried.push(mov);
+            } else if is_capture {
+                captures_tried.push(mov);
             }
         }
 
@@ -774,6 +788,31 @@ impl Negamax {
         }
 
         score
+    }
+
+    #[inline(always)]
+    fn update_capture_history(&mut self, mov: &Move, bonus: i32) {
+        let Some(captured_piece) = mov.capture() else {
+            return;
+        };
+
+        let moved_piece = mov.role() as usize - 1;
+        let to_square = mov.to() as usize;
+
+        let entry = &mut self.capture_history[moved_piece][to_square][captured_piece as usize - 1];
+        Self::gravity(entry, bonus);
+    }
+
+    #[inline(always)]
+    fn capture_history_score(&self, mov: &Move) -> i32 {
+        let Some(captured_piece) = mov.capture() else {
+            return 0;
+        };
+
+        let moved_piece = mov.role() as usize - 1;
+        let to_square = mov.to() as usize;
+
+        self.capture_history[moved_piece][to_square][captured_piece as usize - 1]
     }
 
     #[inline(always)]
@@ -932,12 +971,13 @@ impl Negamax {
                 2_000_000_000 // Hash move is highest priority
             } else if let Some(victim) = m.capture() {
                 let mvv_lva = super::eval::MVV_LVA[victim as usize - 1][m.role() as usize - 1];
+                let cap_hist = self.capture_history_score(&m);
                 if !super::see::see(position, &m, 0) {
                     above_0_see = Some(false);
-                    -1_000_000_000 + mvv_lva // after quiets
+                    -1_000_000_000 + mvv_lva + cap_hist // after quiets
                 } else {
                     above_0_see = Some(true);
-                    1_000_000_000 + mvv_lva
+                    1_000_000_000 + mvv_lva + cap_hist
                 }
             } else if killers.contains_move(m) {
                 900_000_000 // Same value as MVV-LVA so it's above bad captures but below good ones
