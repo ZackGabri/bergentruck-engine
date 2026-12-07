@@ -113,7 +113,7 @@ pub fn nonpawn_hash(board: &Board, color: Color) -> TTHash {
 pub fn major_hash(board: &Board) -> TTHash {
     let mut h = TTHash::from(0);
 
-    for role in [Knight, Bishop] {
+    for role in [Rook, Queen, King] {
         h ^= piece_hash(board, Piece { color: White, role });
         h ^= piece_hash(board, Piece { color: Black, role });
     }
