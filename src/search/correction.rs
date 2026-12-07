@@ -10,7 +10,7 @@ use crate::{
 const CORR_SIZE: usize = 16_384;
 const CORR_GRAIN: i32 = 256;
 
-const CONT_CORR_PLIES: [usize; 1] = [1];
+const CONT_CORR_PLIES: [usize; 2] = [1, 2];
 const CONT_CORR_COUNT: usize = CONT_CORR_PLIES.len();
 const CONT_WEIGHTS: [i32; 2] = [97, 132];
 const CONT_BONUS: [(i32, i32, i32, i32); 2] = [(202, 95, -4329, 3189), (207, 117, -4248, 3099)];
