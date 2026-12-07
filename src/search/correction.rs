@@ -8,7 +8,7 @@ use crate::{
 };
 
 const CORR_SIZE: usize = 16_384;
-const CORR_GRAIN: i32 = 256;
+const CORR_GRAIN: i32 = 280;
 
 const CONT_CORR_PLIES: [usize; 2] = [1, 2];
 const CONT_CORR_COUNT: usize = CONT_CORR_PLIES.len();
