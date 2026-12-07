@@ -50,6 +50,8 @@ impl<const N: usize> CorrectionTable<N> {
 pub struct CorrectionHistory {
     pub pawn_corr: CorrectionTable<CORR_SIZE>,
     pub nonpawn_corr: [CorrectionTable<CORR_SIZE>; 2],
+    pub major_corr: CorrectionTable<CORR_SIZE>,
+    pub minor_corr: CorrectionTable<CORR_SIZE>,
 
     // 4096 = 64 * 64, basically a from-to table
     pub cont_corr: [CorrectionTable<4096>; CONT_CORR_COUNT],
@@ -83,6 +85,14 @@ impl CorrectionHistory {
         self.nonpawn_corr[White as usize].update(turn, nonpawn_key_w, nonpawn_bonus);
         self.nonpawn_corr[Black as usize].update(turn, nonpawn_key_b, nonpawn_bonus);
 
+        let major_bonus = (228 * depth as i32 * diff / 99).clamp(-3879, 3441);
+        let major_key = major_hash(board);
+        self.major_corr.update(turn, major_key, major_bonus);
+
+        let minor_bonus = (197 * depth as i32 * diff / 99).clamp(-4514, 3552);
+        let minor_key = minor_hash(board);
+        self.minor_corr.update(turn, minor_key, minor_bonus);
+
         for (i, &offset) in CONT_CORR_PLIES.iter().enumerate() {
             if let Some(key) = prev_move_key(stack, ply, offset) {
                 let (mult, div, min, max) = CONT_BONUS[i];
@@ -105,6 +115,9 @@ impl CorrectionHistory {
         let white_value = white_history * 100 / 72;
         let black_value = black_history * 100 / 72;
 
+        let major_history = self.major_corr.get(turn, major_hash(board));
+        let minor_history = self.minor_corr.get(turn, minor_hash(board));
+
         let mut cont = 0;
         for (i, &offset) in CONT_CORR_PLIES.iter().enumerate() {
             if let Some(key) = prev_move_key(stack, ply, offset) {
@@ -112,7 +125,7 @@ impl CorrectionHistory {
             }
         }
 
-        (pawn_value + white_value + black_value + cont) / CORR_GRAIN
+        (pawn_value + white_value + black_value + minor_history + major_history + cont) / CORR_GRAIN
     }
 }
 
@@ -145,4 +158,26 @@ fn prev_move_key(stack: &[MoveStackEntry], ply: usize, offset: usize) -> Option<
 
     let mv: Move = stack[ply - offset].mov?;
     Some(TTHash::from(((mv.from()? as u64) << 6) | mv.to() as u64))
+}
+
+pub fn major_hash(board: &Board) -> TTHash {
+    let mut h = TTHash::from(0);
+
+    for role in [Rook, Queen, King] {
+        h ^= piece_hash(board, Piece { color: White, role });
+        h ^= piece_hash(board, Piece { color: Black, role });
+    }
+
+    h
+}
+
+pub fn minor_hash(board: &Board) -> TTHash {
+    let mut h = TTHash::from(0);
+
+    for role in [Knight, Bishop, King] {
+        h ^= piece_hash(board, Piece { color: White, role });
+        h ^= piece_hash(board, Piece { color: Black, role });
+    }
+
+    h
 }
