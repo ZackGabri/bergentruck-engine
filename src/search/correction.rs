@@ -2,10 +2,17 @@ use Color::{Black, White};
 use Role::*;
 use shakmaty::{Board, Chess, Color, Piece, Position, Role, zobrist::ZobristValue};
 
-use crate::{search::negamax::Negamax, transposition_table::TTHash};
+use crate::transposition_table::TTHash;
 
 const CORR_SIZE: usize = 16_384;
-const CORR_GRAIN: i32 = 256;
+
+const MAX_CORR_HISTORY: i32 = 1024;
+const BONUS_MULT: i32 = 132;
+const BONUS_DIV: i32 = 1024;
+const BONUS_LIMIT: i32 = 345;
+const PAWN_MULT: i32 = 3089;
+const NONPAWN_MULT: i32 = 1950;
+const CORR_DIV: i32 = 65_536;
 
 pub struct CorrectionTable {
     pub entries: Box<[[i32; CORR_SIZE]; 2]>,
@@ -24,7 +31,7 @@ impl CorrectionTable {
         let index = Self::index(hash);
         let entry = &mut self.entries[side as usize][index];
 
-        Negamax::gravity(entry, bonus);
+        gravity(entry, bonus);
     }
 
     #[inline(always)]
@@ -53,16 +60,16 @@ impl CorrectionHistory {
         let turn = position.turn();
         let board = position.board();
         let diff = best_score - static_eval;
+        let bonus =
+            (diff * (depth as i32) * BONUS_MULT / BONUS_DIV).clamp(-BONUS_LIMIT, BONUS_LIMIT);
 
-        let pawn_bonus = (219 * depth as i32 * diff / 84).clamp(-4070, 2842);
         let pawn_key = pawn_hash(board);
-        self.pawn_corr.update(turn, pawn_key, pawn_bonus);
-
-        let nonpawn_bonus = (217 * depth as i32 * diff / 79).clamp(-4194, 3011);
         let nonpawn_key_w = nonpawn_hash(board, White);
         let nonpawn_key_b = nonpawn_hash(board, Black);
-        self.nonpawn_corr[White as usize].update(turn, nonpawn_key_w, nonpawn_bonus);
-        self.nonpawn_corr[Black as usize].update(turn, nonpawn_key_b, nonpawn_bonus);
+
+        self.pawn_corr.update(turn, pawn_key, bonus);
+        self.nonpawn_corr[White as usize].update(turn, nonpawn_key_w, bonus);
+        self.nonpawn_corr[Black as usize].update(turn, nonpawn_key_b, bonus);
     }
 
     #[inline(always)]
@@ -74,11 +81,11 @@ impl CorrectionHistory {
         let white_history = self.nonpawn_corr[White as usize].get(turn, nonpawn_hash(board, White));
         let black_history = self.nonpawn_corr[Black as usize].get(turn, nonpawn_hash(board, Black));
 
-        let pawn_value = pawn_history * 100 / 70;
-        let white_value = white_history * 100 / 72;
-        let black_value = black_history * 100 / 72;
+        let pawn_value = pawn_history * PAWN_MULT;
+        let white_value = white_history * NONPAWN_MULT;
+        let black_value = black_history * NONPAWN_MULT;
 
-        (pawn_value + white_value + black_value) / CORR_GRAIN
+        (pawn_value + white_value + black_value) / CORR_DIV
     }
 }
 
@@ -101,4 +108,10 @@ pub fn nonpawn_hash(board: &Board, color: Color) -> TTHash {
         h ^= piece_hash(board, Piece { color, role });
     }
     h
+}
+
+#[inline(always)]
+fn gravity(entry: &mut i32, bonus: i32) {
+    let b = bonus.clamp(-MAX_CORR_HISTORY, MAX_CORR_HISTORY);
+    *entry += b - *entry * b.abs() / MAX_CORR_HISTORY;
 }
