@@ -1,17 +1,25 @@
 use Color::{Black, White};
 use Role::*;
-use shakmaty::{Board, Chess, Color, Piece, Position, Role, zobrist::ZobristValue};
+use shakmaty::{Board, Chess, Color, Move, Piece, Position, Role, zobrist::ZobristValue};
 
-use crate::{search::negamax::Negamax, transposition_table::TTHash};
+use crate::{
+    search::negamax::{MoveStackEntry, Negamax},
+    transposition_table::TTHash,
+};
 
 const CORR_SIZE: usize = 16_384;
 const CORR_GRAIN: i32 = 256;
 
-pub struct CorrectionTable {
-    pub entries: Box<[[i32; CORR_SIZE]; 2]>,
+const CONT_CORR_PLIES: [usize; 1] = [1];
+const CONT_CORR_COUNT: usize = CONT_CORR_PLIES.len();
+const CONT_WEIGHTS: [i32; 2] = [97, 132];
+const CONT_BONUS: [(i32, i32, i32, i32); 2] = [(202, 95, -4329, 3189), (207, 117, -4248, 3099)];
+
+pub struct CorrectionTable<const N: usize> {
+    pub entries: Box<[[i32; N]; 2]>,
 }
 
-impl Default for CorrectionTable {
+impl<const N: usize> Default for CorrectionTable<N> {
     fn default() -> Self {
         Self {
             entries: unsafe { Box::new_zeroed().assume_init() },
@@ -19,7 +27,7 @@ impl Default for CorrectionTable {
     }
 }
 
-impl CorrectionTable {
+impl<const N: usize> CorrectionTable<N> {
     fn update(&mut self, side: Color, hash: TTHash, bonus: i32) {
         let index = Self::index(hash);
         let entry = &mut self.entries[side as usize][index];
@@ -29,7 +37,7 @@ impl CorrectionTable {
 
     #[inline(always)]
     fn index(hash: TTHash) -> usize {
-        hash.0 as usize & (CORR_SIZE - 1)
+        hash.0 as usize & (N - 1)
     }
 
     #[inline(always)]
@@ -40,8 +48,11 @@ impl CorrectionTable {
 
 #[derive(Default)]
 pub struct CorrectionHistory {
-    pub pawn_corr: CorrectionTable,
-    pub nonpawn_corr: [CorrectionTable; 2],
+    pub pawn_corr: CorrectionTable<CORR_SIZE>,
+    pub nonpawn_corr: [CorrectionTable<CORR_SIZE>; 2],
+
+    // 4096 = 64 * 64, basically a from-to table
+    pub cont_corr: [CorrectionTable<4096>; CONT_CORR_COUNT],
 }
 
 impl CorrectionHistory {
@@ -49,7 +60,15 @@ impl CorrectionHistory {
         Self::default()
     }
 
-    pub fn update(&mut self, position: &Chess, depth: usize, static_eval: i32, best_score: i32) {
+    pub fn update(
+        &mut self,
+        position: &Chess,
+        stack: &[MoveStackEntry],
+        depth: usize,
+        ply: usize,
+        static_eval: i32,
+        best_score: i32,
+    ) {
         let turn = position.turn();
         let board = position.board();
         let diff = best_score - static_eval;
@@ -63,10 +82,18 @@ impl CorrectionHistory {
         let nonpawn_key_b = nonpawn_hash(board, Black);
         self.nonpawn_corr[White as usize].update(turn, nonpawn_key_w, nonpawn_bonus);
         self.nonpawn_corr[Black as usize].update(turn, nonpawn_key_b, nonpawn_bonus);
+
+        for (i, &offset) in CONT_CORR_PLIES.iter().enumerate() {
+            if let Some(key) = prev_move_key(stack, ply, offset) {
+                let (mult, div, min, max) = CONT_BONUS[i];
+                let cont_bonus = (mult * depth as i32 * diff / div).clamp(min, max);
+                self.cont_corr[i].update(turn, key, cont_bonus);
+            }
+        }
     }
 
     #[inline(always)]
-    pub fn correction(&self, position: &Chess) -> i32 {
+    pub fn correction(&self, position: &Chess, stack: &[MoveStackEntry], ply: usize) -> i32 {
         let turn = position.turn();
         let board = position.board();
 
@@ -78,7 +105,14 @@ impl CorrectionHistory {
         let white_value = white_history * 100 / 72;
         let black_value = black_history * 100 / 72;
 
-        (pawn_value + white_value + black_value) / CORR_GRAIN
+        let mut cont = 0;
+        for (i, &offset) in CONT_CORR_PLIES.iter().enumerate() {
+            if let Some(key) = prev_move_key(stack, ply, offset) {
+                cont += self.cont_corr[i].get(turn, key) * 100 / CONT_WEIGHTS[i];
+            }
+        }
+
+        (pawn_value + white_value + black_value + cont) / CORR_GRAIN
     }
 }
 
@@ -101,4 +135,14 @@ pub fn nonpawn_hash(board: &Board, color: Color) -> TTHash {
         h ^= piece_hash(board, Piece { color, role });
     }
     h
+}
+
+#[inline(always)]
+fn prev_move_key(stack: &[MoveStackEntry], ply: usize, offset: usize) -> Option<TTHash> {
+    if ply < offset {
+        return None;
+    }
+
+    let mv: Move = stack[ply - offset].mov?;
+    Some(TTHash::from(((mv.from()? as u64) << 6) | mv.to() as u64))
 }

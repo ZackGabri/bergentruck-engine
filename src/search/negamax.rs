@@ -245,7 +245,9 @@ impl Negamax {
             } else {
                 self.static_eval(position, ply)
             };
-            let correction = self.correction_history.correction(position);
+            let correction = self
+                .correction_history
+                .correction(position, &self.stack, ply);
             let eval = raw + correction;
 
             self.stack[ply].static_eval = Some(eval);
@@ -691,7 +693,8 @@ impl Negamax {
                 && !(bound == TTBound::Upper && max >= eval)
                 && max.abs() < MATE_THRESHOLD
             {
-                self.correction_history.update(position, depth, raw, max);
+                self.correction_history
+                    .update(position, &self.stack, depth, ply, raw, max);
             }
 
             transposition_table::put(
