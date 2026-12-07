@@ -12,7 +12,7 @@ const BONUS_DIV: i32 = 1024;
 const BONUS_LIMIT: i32 = 345;
 const PAWN_MULT: i32 = 3089;
 const NONPAWN_MULT: i32 = 1950;
-const CORR_DIV: i32 = 42690;
+const CORR_DIV: i32 = 32768;
 
 pub struct CorrectionTable {
     pub entries: Box<[[i32; CORR_SIZE]; 2]>,
