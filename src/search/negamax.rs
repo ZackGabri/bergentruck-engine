@@ -675,7 +675,7 @@ impl Negamax {
                         self.update_cont_history(turn, ply, q, -cont_bonus);
                     }
                 } else if is_capture {
-                    let capt_bonus = (232 * depth - 48) as i32;
+                    let capt_bonus = (250 * depth - 50) as i32;
                     let tt_bonus = if tt_hit && tt_entry.best_move == Some(mov) {
                         66
                     } else {
@@ -686,7 +686,7 @@ impl Negamax {
 
                 // all captures are penalized regardless of the move that caused the cut off
                 for c in &captures_tried {
-                    let capt_maluse = (166 * depth - 74) as i32;
+                    let capt_maluse = (175 * depth - 75) as i32;
                     let tt_maluse = if tt_hit && tt_entry.best_move == Some(*c) {
                         66
                     } else {
