@@ -18,6 +18,9 @@ mod options;
 mod search;
 mod transposition_table;
 
+#[cfg(feature = "pgnreader")]
+mod pgn_reader;
+
 pub fn engine_options() -> &'static EngineOptions {
     static ENGINE_OPTIONS: OnceLock<EngineOptions> = OnceLock::new();
 
@@ -45,6 +48,8 @@ fn main() -> Result<(), anyhow::Error> {
             ["bench", ..] => return bench::bench(),
             ["speedtest", iters @ ..] => return bench::speedtest(iters.join("").parse().ok()),
             ["aspiration" | "aspirations", ..] => return bench::bench_windows(),
+            #[cfg(feature = "pgnreader")]
+            ["packpgns", args @ ..] => return pgn_reader::cli::pack_files(args),
             ["genfens", args @ ..] => {
                 let (n, seed, book_path, extra) = search::genfens::parse_genfens_args(args)?;
                 search::genfens::generate_fens(n, seed, book_path, extra)?;
