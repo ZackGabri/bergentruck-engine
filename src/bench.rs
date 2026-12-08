@@ -205,8 +205,11 @@ pub fn bench_windows() -> anyhow::Result<()> {
     crate::transposition_table::resize();
 
     println!("--------------------------------");
-    if let Some((window, result)) = results.iter().min_by_key(|(_, r)| r.nodes) {
-        println!("fewest nodes: window {window} ({} nodes)", result.nodes);
+    results.sort_by_key(|(_, r)| r.nodes);
+    
+    const K: usize = 10;
+    for (rank, (window, result)) in results.iter().take(K).enumerate() {
+        println!("#{}: window {window} ({} nodes)", rank + 1, result.nodes);
     }
 
     Ok(())
