@@ -11,7 +11,7 @@ Bergentruck currently supports standard chess, Chess960 / Fischer random chess (
 
 |  Version  | CCRL 2+1 (Est.) | COPE All-Round Bullet | COPE All-Round Rapid | COPE DFRC All-Round Rapid |
 | :-------: | :-------------: | :-------------------: | :------------------: | :-----------------------: |
-|v0.4 (dev) |      ~3296      |           -           |           -          |             -             |
+|   v0.4    |      ~3403      |           -           |           -          |             -             |
 |   v0.3    |      ~3259      |      3131 +/- 11      |      3262 +/- 18     |        3016 +/- 54        |
 |   v0.2    |      ~2434      |           -           |           -          |             -             |
 |   v0.1    |      ~1879      |           -           |           -          |             -             |
@@ -83,7 +83,7 @@ In the future, there may be experiments with other neural net architectures or m
 Bergentruck is a reference to Undertale / Deltarune, both games developed by Toby Fox et al. In Undertale, the soundtrack for Asgore's boss theme is Bergentrücking (German, lit. "King in the Mountain"), while in Deltarune there is a [popular meme](https://knowyourmeme.com/memes/asgore-running-over-dess) (animation + song) about Asgore running over December (Dess) Holiday with his truck. It is the combination of both of these references that lead to the culmination of the engine's name.
 
 ## Changelogs
-v0.4 (dev): More search progression. <br>
+v0.4: Add history maluses, history pruning, 2-ply conthist, SE, probcut, pawn and non-pawn corrhist. Tweak NMP, LMR, IIR. <br>
 v0.3: Add improving heuristics and fix bugs. Add NNUE and iterated on nets. Add FRC / DFRC support (Chess960). <br>
 v0.2: Bugfixes and added more search enhancements up to IIR and soft time management. <br>
 v0.1: First release. Search progression up to NMP except aspiration windows.
