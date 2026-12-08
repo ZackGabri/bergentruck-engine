@@ -658,26 +658,38 @@ impl Negamax {
 
             if score >= beta {
                 // history updates (quiet history, capture history, continuation history)
-                let bonus = (depth * depth) as i32;
                 if is_quiet {
+                    let quiet_bonus = (depth * depth) as i32;
                     let cont_bonus = (150 * depth - 125) as i32;
 
-                    self.update_history(turn, &mov, bonus);
+                    self.update_history(turn, &mov, quiet_bonus);
                     self.update_cont_history(turn, ply, &mov, cont_bonus);
                     self.store_killer_move(ply, mov);
 
                     // history maluses
                     for q in &quiets_tried {
-                        self.update_history(turn, q, -bonus);
+                        self.update_history(turn, q, -quiet_bonus);
                         self.update_cont_history(turn, ply, q, -cont_bonus);
                     }
                 } else if is_capture {
-                    self.update_capture_history(&mov, bonus);
+                    let capt_bonus = (232 * depth - 48) as i32;
+                    let tt_bonus = if tt_hit && tt_entry.best_move == Some(mov) {
+                        66
+                    } else {
+                        0
+                    };
+                    self.update_capture_history(&mov, capt_bonus + tt_bonus);
                 }
 
                 // all captures are penalized regardless of the move that caused the cut off
                 for c in &captures_tried {
-                    self.update_capture_history(c, -bonus);
+                    let capt_maluse = (166 * depth - 74) as i32;
+                    let tt_maluse = if tt_hit && tt_entry.best_move == Some(*c) {
+                        66
+                    } else {
+                        51
+                    };
+                    self.update_capture_history(c, -(capt_maluse + tt_maluse));
                 }
 
                 break;
