@@ -597,9 +597,8 @@ impl Negamax {
                     }
                     r += f32::from(cut_node); // reduce more on cut-nodes
 
-                    lmr_reduction = r as usize;
+                    lmr_reduction = r.round() as usize;
                 }
-                lmr_reduction = lmr_reduction as usize;
 
                 // Perform zero-window search (ZWS) on non-PV nodes
                 score = -self.negamax(
