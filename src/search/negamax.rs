@@ -599,7 +599,10 @@ impl Negamax {
             // If we are in a non-PV node, OR we are in a PV-node examining moves after the 1st legal move
             else {
                 // Late move reductions (LMR)
-                let lmr_conditions = !in_check && depth >= 3 && move_index >= 3 && is_quiet;
+                let lmr_conditions = !in_check
+                    && depth >= 3
+                    && move_index >= 3
+                    && !self.killer_move_table[ply].contains_move(mov);
 
                 let mut lmr_reduction = 0;
                 if lmr_conditions {
