@@ -982,14 +982,15 @@ impl Negamax {
             let score = if Some(m) == *hash_move {
                 2_000_000_000 // Hash move is highest priority
             } else if let Some(victim) = m.capture() {
-                let mvv_lva = super::eval::MVV_LVA[victim as usize - 1][m.role() as usize - 1];
-                let cap_hist = self.capture_history_score(&m);
+                let victim_value = super::eval::PIECE_VALUES_MIDDLEGAME[victim as usize - 1];
+                let cap_score = (2000 * victim_value) / 128 + self.capture_history_score(&m);
+
                 if !super::see::see(position, &m, 0) {
                     above_0_see = Some(false);
-                    -1_000_000_000 + mvv_lva + cap_hist // after quiets
+                    -1_000_000_000 + cap_score // after quiets
                 } else {
                     above_0_see = Some(true);
-                    1_000_000_000 + mvv_lva + cap_hist
+                    1_000_000_000 + cap_score
                 }
             } else if killers.contains_move(m) {
                 900_000_000 // Same value as MVV-LVA so it's above bad captures but below good ones
