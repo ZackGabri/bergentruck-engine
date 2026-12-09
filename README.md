@@ -11,13 +11,14 @@ Bergentruck currently supports standard chess, Chess960 / Fischer random chess (
 
 |  Version  | CCRL 2+1 (Est.) | COPE All-Round Bullet | COPE All-Round Rapid | COPE DFRC All-Round Rapid |
 | :-------: | :-------------: | :-------------------: | :------------------: | :-----------------------: |
-|   v0.4    |      ~3403      |           -           |           -          |             -             |
-|   v0.3    |      ~3259      |      3131 +/- 11      |      3262 +/- 18     |        3016 +/- 54        |
+|   v0.4    |      ~3403      |        ~3266          |           -          |             -             |
+|   v0.3    |      ~3259      |      3129 +/- 8       |      3236 +/- 15     |        3007 +/- 53        |
 |   v0.2    |      ~2434      |           -           |           -          |             -             |
 |   v0.1    |      ~1879      |           -           |           -          |             -             |
 
 - CCRL 2+1 are based on STC progtests against various versions of Stash.
 - COPE chess link: https://cope-chess.live/
+Note that COPE ratings are subject to fluctuate. They merely reflect what the ratings are at the time they were updated.
 
 ### Board representation
 
@@ -81,6 +82,13 @@ In the future, there may be experiments with other neural net architectures or m
 ## Etymology
 
 Bergentruck is a reference to Undertale / Deltarune, both games developed by Toby Fox et al. In Undertale, the soundtrack for Asgore's boss theme is Bergentrücking (German, lit. "King in the Mountain"), while in Deltarune there is a [popular meme](https://knowyourmeme.com/memes/asgore-running-over-dess) (animation + song) about Asgore running over December (Dess) Holiday with his truck. It is the combination of both of these references that lead to the culmination of the engine's name.
+
+## Acknowledegments
+- Niklas Fiekas (niklasf) et al. for [Shakmaty crate](https://crates.io/crates/Shakmaty)
+- [DarkNeutrino](https://github.com/Haxk20), developer of [Quanticade](https://github.com/Quanticade/Quanticade), for providing extensive assistance with general engine development, and in particular NNUE development, as well as contributing hardware for Bergentruck OpenBench tests.
+- All hardware contributors of Bergentruck's [OpenBench instance](https://openbench.mrkoko134.workers.dev/) for providing compute.
+- Maintainers of Chess Programming Wiki (https://chessprogramming.org/).
+- etc. (not meant to be an exhaustive list)
 
 ## Changelogs
 v0.4: Add history maluses, history pruning, 2-ply conthist, SE, probcut, pawn and non-pawn corrhist. Tweak NMP, LMR, IIR. <br>
