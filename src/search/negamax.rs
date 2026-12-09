@@ -1,6 +1,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
+use arrayvec::ArrayVec;
 use shakmaty::{Chess, Move, MoveList, Position};
 
 use crate::nn::network;
@@ -427,7 +428,7 @@ impl Negamax {
 
         let mut best_move = None;
         let mut child_pv = PVariation::default();
-        let mut quiets_tried: Vec<Move> = Vec::with_capacity(32);
+        let mut quiets_tried: ArrayVec<Move, MAX_PSUEDO_MOVES> = ArrayVec::new();
 
         for (move_index, (_, mov, passed_0see)) in moves.into_iter().enumerate() {
             if excluded.is_some_and(|m| m == mov) {
@@ -591,8 +592,7 @@ impl Negamax {
                     let mut r = get_lmr_table()[1][depth][move_index];
                     if improving {
                         r -= 0.5;
-                    }
-                    else {
+                    } else {
                         r += 0.5;
                     }
                     r += f32::from(cut_node); // reduce more on cut-nodes
