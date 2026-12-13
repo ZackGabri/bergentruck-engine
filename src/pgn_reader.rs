@@ -111,18 +111,28 @@ pub struct Replay {
     moves: Vec<RecordedMove>,
 }
 
+pub struct PgnTags {
+    fen: Option<Fen>, // parsed later, once we know the castling mode
+    result: Option<GameResult>,
+    castling_mode: CastlingMode,
+}
+
 // Lowk i hate this pgn reader implementation
 // it's too verbose and probably should've wrote my own parser at this point
 // but oh well, i'm in too deep with it
 pub struct PgnReader;
 
 impl Visitor for PgnReader {
-    type Tags = (Option<Chess>, Option<GameResult>);
+    type Tags = PgnTags;
     type Movetext = Replay;
     type Output = Result<GameRecord, Box<dyn Error>>;
 
     fn begin_tags(&mut self) -> ControlFlow<Self::Output, Self::Tags> {
-        ControlFlow::Continue((None, None))
+        ControlFlow::Continue(PgnTags {
+            fen: None,
+            result: None,
+            castling_mode: CastlingMode::Standard,
+        })
     }
 
     fn tag(
@@ -132,26 +142,39 @@ impl Visitor for PgnReader {
         value: RawTag<'_>,
     ) -> ControlFlow<Self::Output> {
         if name == b"FEN" {
-            let fen = match Fen::from_ascii(value.as_bytes()) {
-                Ok(fen) => fen,
+            match Fen::from_ascii(value.as_bytes()) {
+                Ok(fen) => tags.fen = Some(fen),
                 Err(err) => return ControlFlow::Break(Err(err.into())),
-            };
-            let pos = match fen.into_position(CastlingMode::Standard) {
-                Ok(pos) => pos,
-                Err(err) => return ControlFlow::Break(Err(err.into())),
-            };
-            tags.0 = Some(pos);
+            }
         } else if name == b"Result" {
-            tags.1 = GameResult::from_tag(value.as_bytes());
+            tags.result = GameResult::from_tag(value.as_bytes());
+        } else if name == b"Variant" {
+            tags.castling_mode = match value.as_bytes().to_ascii_lowercase().as_slice() {
+                b"standard" | b"chess" => CastlingMode::Standard,
+                b"chess960" | b"fischerandom" => CastlingMode::Chess960,
+                _ => {
+                    return ControlFlow::Break(Err(format!(
+                        "unsupported variant: {}",
+                        String::from_utf8_lossy(value.as_bytes())
+                    )
+                    .into()));
+                }
+            };
         }
         ControlFlow::Continue(())
     }
 
     fn begin_movetext(&mut self, tags: Self::Tags) -> ControlFlow<Self::Output, Self::Movetext> {
-        let Some(result) = tags.1 else {
+        let Some(result) = tags.result else {
             return ControlFlow::Break(Err("game has no usable Result tag".into()));
         };
-        let start = tags.0.unwrap_or_default();
+        let start = match tags.fen {
+            Some(fen) => match fen.into_position::<Chess>(tags.castling_mode) {
+                Ok(pos) => pos,
+                Err(err) => return ControlFlow::Break(Err(err.into())),
+            },
+            None => Chess::default(),
+        };
         ControlFlow::Continue(Replay {
             current: start.clone(),
             start,

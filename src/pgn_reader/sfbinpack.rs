@@ -7,7 +7,7 @@ use sfbinpack::{
         piecetype::PieceType as SfPieceType, position::Position as SfPosition,
     },
 };
-use shakmaty::{CastlingSide, Chess, Color, EnPassantMode, File, Move, Position, Role};
+use shakmaty::{CastlingSide, Chess, Color, EnPassantMode, File, Move, Position, Role, Square};
 
 use std::io::Write;
 
@@ -73,44 +73,30 @@ fn convert_move(mv: &Move, pos: &Chess) -> anyhow::Result<SfMove> {
     })
 }
 
-fn convert_castling_rights(pos: &Chess) -> anyhow::Result<SfCastlingRights> {
-    let castles = pos.castles();
+fn convert_castling_rights(pos: &Chess) -> SfCastlingRights {
+    let board = pos.board();
+    let rooks = pos.castles().castling_rights();
     let mut rights = SfCastlingRights::NONE;
 
     for color in [Color::White, Color::Black] {
-        for side in [CastlingSide::KingSide, CastlingSide::QueenSide] {
-            // a rook square exists only when this castling right is present
-            let Some(rook) = castles.rook(color, side) else {
-                continue;
+        // sfbinpack's do_move only tracks rights for a king on e1/e8
+        if board.king_of(color) != Some(color.fold_wb(Square::E1, Square::E8)) {
+            continue;
+        }
+        if rooks.contains(color.fold_wb(Square::H1, Square::H8)) {
+            rights |= match color {
+                Color::White => SfCastlingRights::WHITE_KING_SIDE,
+                Color::Black => SfCastlingRights::BLACK_KING_SIDE,
             };
-
-            let king = pos
-                .board()
-                .king_of(color)
-                .context("missing king while converting castling rights")?;
-
-            let expected_rook_file = match side {
-                CastlingSide::KingSide => File::H,
-                CastlingSide::QueenSide => File::A,
-            };
-
-            if king.file() != File::E || rook.file() != expected_rook_file {
-                bail!(
-                    "cannot encode Chess960 castling rights: \
-                     color={color:?}, king={king}, rook={rook}"
-                );
-            }
-
-            rights |= match (color, side) {
-                (Color::White, CastlingSide::KingSide) => SfCastlingRights::WHITE_KING_SIDE,
-                (Color::White, CastlingSide::QueenSide) => SfCastlingRights::WHITE_QUEEN_SIDE,
-                (Color::Black, CastlingSide::KingSide) => SfCastlingRights::BLACK_KING_SIDE,
-                (Color::Black, CastlingSide::QueenSide) => SfCastlingRights::BLACK_QUEEN_SIDE,
+        }
+        if rooks.contains(color.fold_wb(Square::A1, Square::A8)) {
+            rights |= match color {
+                Color::White => SfCastlingRights::WHITE_QUEEN_SIDE,
+                Color::Black => SfCastlingRights::BLACK_QUEEN_SIDE,
             };
         }
     }
-
-    Ok(rights)
+    rights
 }
 
 fn convert_position(pos: &Chess) -> anyhow::Result<SfPosition> {
@@ -130,7 +116,7 @@ fn convert_position(pos: &Chess) -> anyhow::Result<SfPosition> {
         sf_pos.set_ep_square_unchecked(convert_square(ep));
     }
 
-    sf_pos.set_castling_rights(convert_castling_rights(pos)?);
+    sf_pos.set_castling_rights(convert_castling_rights(pos));
 
     let ply = (pos.fullmoves().get() - 1)
         .saturating_mul(2)
