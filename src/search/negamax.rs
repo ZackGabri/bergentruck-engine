@@ -564,7 +564,7 @@ impl Negamax {
             child_position.play_unchecked(mov);
             self.stack[ply].mov = Some(mov);
             let child_hash = update_hash(position, &child_position, hash, mov);
-            self.stack[ply + 1].hash = update_hash(position, &child_position, hash, mov);
+            self.stack[ply + 1].hash = child_hash;
             transposition_table::prefetch(child_hash);
 
             self.node_count += 1;
