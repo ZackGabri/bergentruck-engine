@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use arrayvec::ArrayVec;
-use shakmaty::{Chess, Move, MoveList, Position};
+use shakmaty::{Chess, Bitboard, Move, Color, Rank, MoveList, Position};
 
 use crate::nn::network;
 use crate::search::correction::CorrectionHistory;
@@ -810,6 +810,17 @@ impl Negamax {
         false
     }
 
+    fn has_pawn_on_seventh(&self, pos: &impl Position) -> bool {
+        let us = pos.turn();
+        let seventh_rank = match us {
+            Color::White => Bitboard::from(Rank::Seventh),
+            Color::Black => Bitboard::from(Rank::Second),
+        };
+        let our_pawns = pos.board().pawns() & pos.board().by_color(us);
+
+        (our_pawns & seventh_rank).any()
+    }
+
     fn quiescence(
         &mut self,
         position: &Chess,
@@ -856,6 +867,16 @@ impl Negamax {
         if best_value >= beta {
             return best_value;
         }
+
+        // Delta pruning
+        let mut big_delta = 975;
+        if self.has_pawn_on_seventh(position) {
+            big_delta += 775;
+        }
+        if best_value < (*alpha - big_delta).max(-MATE_SCORE) {
+            return *alpha;
+        }
+
         if best_value > *alpha {
             *alpha = best_value;
         }
