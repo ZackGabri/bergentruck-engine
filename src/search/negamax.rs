@@ -854,7 +854,7 @@ impl Negamax {
         let original_alpha = *alpha;
 
         // TT probe
-        let hash = position.zobrist_hash(shakmaty::EnPassantMode::Legal);
+        let hash = self.stack[ply].hash;
         let tt_entry = transposition_table::get(hash);
         let tt_hit = tt_entry.hash == hash;
 
@@ -892,12 +892,17 @@ impl Negamax {
                 continue;
             }
 
-            let mut position = position.clone();
-            let (src, dst) = self.accumulators.split_at_mut(ply + 1);
-            network::apply_move(&src[ply], &mut dst[0], &capture, position.turn());
-            position.play_unchecked(capture);
+            let mut child_position = position.clone();
 
-            let score = -self.quiescence(&position, &mut -beta, -*alpha, ply + 1, pv_node);
+            let (src, dst) = self.accumulators.split_at_mut(ply + 1);
+            network::apply_move(&src[ply], &mut dst[0], &capture, child_position.turn());
+
+            child_position.play_unchecked(capture);
+            let child_hash = update_hash(position, &child_position, hash, capture);
+            self.stack[ply + 1].hash = child_hash;
+            transposition_table::prefetch(child_hash);
+
+            let score = -self.quiescence(&child_position, &mut -beta, -*alpha, ply + 1, pv_node);
             self.node_count += 1;
 
             if score > best_value {
