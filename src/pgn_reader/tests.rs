@@ -73,3 +73,107 @@ fn viriformat_file_size_matches_spec() {
     write_game(&mut buf, &game).unwrap();
     assert_eq!(buf.len(), 32 + 4 * 2 + 4);
 }
+
+#[test]
+fn sfbinpack_validate_output() {
+    use std::{
+        fs::File,
+        panic::{self, AssertUnwindSafe},
+        path::Path,
+    };
+
+    use ::sfbinpack::CompressedTrainingDataEntryReader;
+
+    #[derive(Default, Clone, Copy)]
+    struct Stats {
+        positions: u64,
+        out_of_window: u64,
+    }
+
+    /// Reads every entry in one file using the sfbinpack reader.
+    /// Returns Err with a message if the reader fails partway through.
+    fn scan(path: &Path) -> Result<Stats, (Stats, String)> {
+        let file = File::open(path).map_err(|e| (Stats::default(), e.to_string()))?;
+        let mut reader = CompressedTrainingDataEntryReader::new(file)
+            .map_err(|e| (Stats::default(), format!("open failed: {e:?}")))?;
+
+        let mut stats = Stats::default();
+
+        // The reader's next() may panic on corrupt data, so catch that and mark the file bad.
+        let result = panic::catch_unwind(AssertUnwindSafe(|| {
+            while reader.has_next() {
+                let entry = reader.next();
+                if !(-2000..=2000).contains(&entry.score) {
+                    stats.out_of_window += 1;
+                }
+                stats.positions += 1;
+            }
+        }));
+
+        match result {
+            Ok(()) => Ok(stats),
+            Err(payload) => {
+                let msg = payload
+                    .downcast_ref::<String>()
+                    .cloned()
+                    .or_else(|| payload.downcast_ref::<&str>().map(|s| s.to_string()))
+                    .unwrap_or_else(|| "reader panicked".to_string());
+                Err((stats, msg))
+            }
+        }
+    }
+
+    // Silence the default panic message; we print our own BAD line instead.
+    panic::set_hook(Box::new(|_| {}));
+
+    let mut paths: Vec<_> = std::fs::read_dir("packed_data")
+        .unwrap()
+        .map(|e| e.map(|e| e.path()))
+        .collect::<Result<_, _>>()
+        .unwrap();
+    paths.retain(|p| p.extension().is_some_and(|e| e == "binpack"));
+    paths.sort();
+
+    let mut total = Stats::default();
+    let mut good_files = 0usize;
+    let mut bad_files: Vec<String> = Vec::new();
+
+    for path in &paths {
+        match scan(path) {
+            Ok(s) => {
+                println!(
+                    "OK   {}: {} positions, {} outside ±2000",
+                    path.display(),
+                    s.positions,
+                    s.out_of_window
+                );
+                total.positions += s.positions;
+                total.out_of_window += s.out_of_window;
+                good_files += 1;
+            }
+            Err((s, msg)) => {
+                println!(
+                    "BAD  {} after {} positions: {msg}",
+                    path.display(),
+                    s.positions
+                );
+                bad_files.push(path.display().to_string());
+            }
+        }
+    }
+
+    println!(
+        "\nTotal (good files only): {good_files} files, {} positions, {} outside ±2000",
+        total.positions, total.out_of_window
+    );
+    println!("{} bad file(s)", bad_files.len());
+
+    if !bad_files.is_empty() {
+        println!("\n# Paste into PowerShell to move them out of packed_data/:");
+        println!("New-Item -ItemType Directory -Force data_bad");
+        for path in &bad_files {
+            println!("Move-Item {path} data_bad\\");
+        }
+    }
+    assert!(bad_files.is_empty());
+}

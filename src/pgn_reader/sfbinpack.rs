@@ -7,7 +7,7 @@ use sfbinpack::{
         piecetype::PieceType as SfPieceType, position::Position as SfPosition,
     },
 };
-use shakmaty::{CastlingSide, Chess, Color, EnPassantMode, File, Move, Position, Role, Square};
+use shakmaty::{CastlingMode, CastlingSide, Chess, Color, EnPassantMode, Move, Position, Role};
 
 use std::io::Write;
 
@@ -74,29 +74,23 @@ fn convert_move(mv: &Move, pos: &Chess) -> anyhow::Result<SfMove> {
 }
 
 fn convert_castling_rights(pos: &Chess) -> SfCastlingRights {
-    let board = pos.board();
-    let rooks = pos.castles().castling_rights();
-    let mut rights = SfCastlingRights::NONE;
+    let shakmaty_rights = pos.castles();
+    let mut sf_rights = SfCastlingRights::NONE;
 
-    for color in [Color::White, Color::Black] {
-        // sfbinpack's do_move only tracks rights for a king on e1/e8
-        if board.king_of(color) != Some(color.fold_wb(Square::E1, Square::E8)) {
-            continue;
-        }
-        if rooks.contains(color.fold_wb(Square::H1, Square::H8)) {
-            rights |= match color {
-                Color::White => SfCastlingRights::WHITE_KING_SIDE,
-                Color::Black => SfCastlingRights::BLACK_KING_SIDE,
-            };
-        }
-        if rooks.contains(color.fold_wb(Square::A1, Square::A8)) {
-            rights |= match color {
-                Color::White => SfCastlingRights::WHITE_QUEEN_SIDE,
-                Color::Black => SfCastlingRights::BLACK_QUEEN_SIDE,
-            };
-        }
+    if shakmaty_rights.has(Color::White, CastlingSide::KingSide) {
+        sf_rights |= SfCastlingRights::WHITE_KING_SIDE;
     }
-    rights
+    if shakmaty_rights.has(Color::White, CastlingSide::QueenSide) {
+        sf_rights |= SfCastlingRights::WHITE_QUEEN_SIDE;
+    }
+    if shakmaty_rights.has(Color::Black, CastlingSide::KingSide) {
+        sf_rights |= SfCastlingRights::BLACK_KING_SIDE;
+    }
+    if shakmaty_rights.has(Color::Black, CastlingSide::QueenSide) {
+        sf_rights |= SfCastlingRights::BLACK_QUEEN_SIDE;
+    }
+
+    sf_rights
 }
 
 fn convert_position(pos: &Chess) -> anyhow::Result<SfPosition> {
@@ -135,6 +129,10 @@ pub fn write_game<W: Write>(
     writer: &mut CompressedTrainingDataEntryWriter<W>,
     game: &GameRecord,
 ) -> anyhow::Result<()> {
+    if game.start.castles().mode() == CastlingMode::Chess960 {
+        bail!("Chess960 is not supported with sfbinpack")
+    }
+
     for (pos, rm) in game.replay() {
         let score = rm.score.context("Bad game: missing move score")?;
 
