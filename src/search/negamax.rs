@@ -867,13 +867,6 @@ impl Negamax {
         let in_check = position.is_check();
 
         for capture in captures {
-            // SEE Pruning
-            if !super::see::see(position, &capture, 0) {
-                continue;
-            }
-
-            let mut position = position.clone();
-
             let capture_value = super::see::piece_value(capture.capture().unwrap());
             let is_mate = best_value.abs() >= crate::search::MATE_THRESHOLD;
 
@@ -886,6 +879,14 @@ impl Negamax {
                 }
             }
 
+            // SEE Pruning
+            if !super::see::see(position, &capture, 0) {
+                continue;
+            }
+
+            let mut position = position.clone();
+
+            
             let (src, dst) = self.accumulators.split_at_mut(ply + 1);
             network::apply_move(&src[ply], &mut dst[0], &capture, position.turn());
             position.play_unchecked(capture);
