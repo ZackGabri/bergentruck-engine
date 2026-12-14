@@ -944,12 +944,13 @@ impl Negamax {
         position: &Chess,
         ply: usize,
         hash_move: &Option<Move>,
-    ) -> Vec<(i32, Move, Option<bool>)> {
+    ) -> ArrayVec<(i32, Move, Option<bool>), MAX_PSUEDO_MOVES> {
         let move_list = position.legal_moves();
         let turn = position.turn() as usize;
-        let killers = self.killer_move_table[ply];
+        let killers = &self.killer_move_table[ply];
 
-        let mut scored: Vec<(i32, Move, Option<bool>)> = Vec::with_capacity(move_list.len());
+        let mut scored = ArrayVec::new();
+
         for m in move_list {
             let mut above_0_see = None;
             let score = if Some(m) == *hash_move {
