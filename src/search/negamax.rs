@@ -864,6 +864,7 @@ impl Negamax {
         self.sort_captures(&mut captures);
 
         let mut best_move = None;
+        let in_check = position.is_check();
 
         for capture in captures {
             // SEE Pruning
@@ -874,14 +875,13 @@ impl Negamax {
             let mut position = position.clone();
 
             let capture_value = super::see::piece_value(capture.capture().unwrap());
-            let in_check = position.is_check();
             let is_mate = best_value.abs() >= crate::search::MATE_THRESHOLD;
 
             // Qsearch Futility Pruning
             if !pv_node && !is_mate && !in_check {
-                let futility_margin = *alpha - 250;
-                if best_value + capture_value < futility_margin {
-                    best_value = futility_margin;
+                let futility_score = best_value + capture_value + 350;
+                if futility_score < *alpha {
+                    best_value = best_value.max(futility_score);
                     continue;
                 }
             }
