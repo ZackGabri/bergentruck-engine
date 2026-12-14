@@ -57,6 +57,7 @@ Bergentruck uses [shakmaty crate](https://crates.io/crates/Shakmaty) for board r
     - SEE
     - Killer moves
     - Quiet moves: Quiet history + 2-ply conthist
+    
 - Time management: Hard and soft time management
 
 ### Evaluation
