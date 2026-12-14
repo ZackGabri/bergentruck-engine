@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use arrayvec::ArrayVec;
-use shakmaty::{Chess, Bitboard, Move, Color, Rank, MoveList, Position};
+use shakmaty::{Bitboard, Chess, Color, Move, MoveList, Position, Rank};
 
 use crate::nn::network;
 use crate::search::correction::CorrectionHistory;
@@ -821,6 +821,23 @@ impl Negamax {
         (our_pawns & seventh_rank).any()
     }
 
+    fn is_late_endgame(&self, pos: &impl Position) -> bool {
+        let board = pos.board();
+
+        let non_pawn_material = |color| {
+            let pieces = board.by_color(color);
+
+            let queens = (pieces & board.queens()).count() as i32 * 900;
+            let rooks = (pieces & board.rooks()).count() as i32 * 500;
+            let bishops = (pieces & board.bishops()).count() as i32 * 330;
+            let knights = (pieces & board.knights()).count() as i32 * 320;
+
+            queens + rooks + bishops + knights
+        };
+
+        non_pawn_material(Color::White) + non_pawn_material(Color::Black) <= 2600
+    }
+
     fn quiescence(
         &mut self,
         position: &Chess,
@@ -869,13 +886,16 @@ impl Negamax {
         }
 
         // Delta pruning
-        let mut big_delta = 975;
-        if self.has_pawn_on_seventh(position) {
-            big_delta += 775;
+        if !self.is_late_endgame(position) {
+            let mut big_delta = 975;
+            if self.has_pawn_on_seventh(position) {
+                big_delta += 775;
+            }
+            if best_value < (*alpha - big_delta).max(-MATE_SCORE) {
+                return *alpha;
+            }
         }
-        if best_value < (*alpha - big_delta).max(-MATE_SCORE) {
-            return *alpha;
-        }
+        
 
         if best_value > *alpha {
             *alpha = best_value;
