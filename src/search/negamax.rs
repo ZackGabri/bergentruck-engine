@@ -873,12 +873,14 @@ impl Negamax {
 
             let mut position = position.clone();
 
+            let capture_value = super::see::piece_value(capture.capture().unwrap());
             let in_check = position.is_check();
             let is_mate = best_value.abs() >= crate::search::MATE_THRESHOLD;
 
             // Qsearch Futility Pruning
             if !pv_node && !is_mate && !in_check {
-                if best_value < futility_margin {
+                let futility_margin = *alpha - 250;
+                if best_value + capture_value < futility_margin {
                     best_value = futility_margin;
                     continue;
                 }

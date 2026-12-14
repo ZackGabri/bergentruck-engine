@@ -36,7 +36,7 @@ fn orthogonal_xrays(board: &Board, occupied: Bitboard, to_sq: Square) -> Bitboar
 }
 
 #[inline]
-fn piece_value(role: Role) -> i32 {
+pub fn piece_value(role: Role) -> i32 {
     #[cfg(test)]
     return [100, 300, 300, 500, 900, 0][role as usize - 1];
 
