@@ -36,6 +36,11 @@ pub fn hashfull() -> u32 {
 }
 
 #[inline(always)]
+pub fn prefetch(hash: TTHash) {
+    unsafe { (*tt().0.get()).prefetch(hash) }
+}
+
+#[inline(always)]
 pub fn clear() {
     unsafe { (*tt().0.get()).clear() }
 }
@@ -160,6 +165,19 @@ impl TTable {
         }
 
         ((used * 1000) / sampled) as u32
+    }
+
+    pub fn prefetch(&self, hash: TTHash) {
+        #[cfg(target_arch = "x86_64")]
+        unsafe {
+            use std::arch::x86_64::{_MM_HINT_T0, _mm_prefetch};
+            let index = self.get_index(&hash);
+            let ptr = self.table.as_ptr().add(index);
+            _mm_prefetch::<_MM_HINT_T0>(ptr as *const _);
+        }
+
+        #[cfg(not(target_arch = "x86_64"))]
+        let _ = hash;
     }
 }
 

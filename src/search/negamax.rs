@@ -8,7 +8,7 @@ use crate::nn::network;
 use crate::search::correction::CorrectionHistory;
 use crate::search::repetition::RepetitionTable;
 use crate::search::{MATE_SCORE, MATE_THRESHOLD, MAX_PLY};
-use crate::transposition_table::{self, TTBound, TTEntry};
+use crate::transposition_table::{self, TTBound, TTEntry, TTHash};
 
 const MAX_HISTORY: i32 = 16_384;
 const CONT_HISTORY_PLIES: [usize; 2] = [1, 2];
@@ -99,12 +99,24 @@ fn get_lmr_table() -> &'static [[[f32; MAX_PSUEDO_MOVES]; MAX_PLY]; 2] {
     })
 }
 
+#[inline(always)]
+fn update_hash(parent: &Chess, child: &Chess, hash: TTHash, m: Move) -> TTHash {
+    let new_hash = parent
+        .update_zobrist_hash(hash, m, shakmaty::EnPassantMode::Legal)
+        .unwrap_or_else(|| child.zobrist_hash(shakmaty::EnPassantMode::Legal));
+
+    debug_assert_eq!(new_hash, child.zobrist_hash(shakmaty::EnPassantMode::Legal));
+
+    new_hash
+}
+
 #[derive(Clone, Copy, Default)]
 pub struct MoveStackEntry {
     pub mov: Option<Move>,
     pub static_eval: Option<i32>,
     pub improving: bool,
     pub excluded: Option<Move>,
+    pub hash: TTHash,
 }
 
 // struct for shared data between every negamax call
@@ -162,6 +174,7 @@ impl Negamax {
     ) -> i32 {
         if ply == 0 {
             self.accumulators[0] = network::refresh(position);
+            self.stack[0].hash = position.zobrist_hash(shakmaty::EnPassantMode::Legal);
         }
 
         let in_check = position.is_check();
@@ -185,7 +198,7 @@ impl Negamax {
         }
 
         let original_alpha = alpha;
-        let hash = position.zobrist_hash(shakmaty::EnPassantMode::Legal);
+        let hash = self.stack[ply].hash;
         let halfmoves = position.halfmoves();
 
         if (self.repetition.is_repetition(ply, &hash, halfmoves) && ply > 0)
@@ -300,6 +313,8 @@ impl Negamax {
                     self.stack[ply].mov = None;
 
                     let null_position = position.clone().swap_turn().unwrap();
+                    self.stack[ply + 1].hash =
+                        null_position.zobrist_hash(shakmaty::EnPassantMode::Legal);
                     self.accumulators[ply + 1] = self.accumulators[ply];
                     // Ethereal tech to scale NMP reduction based on eval - beta.
                     let eval_reduction = ((static_eval - beta) / 191).min(3) as usize; // capped at 3 extra ply
@@ -360,15 +375,18 @@ impl Negamax {
                     continue;
                 }
 
-                let mut position = position.clone();
+                let mut child_position = position.clone();
                 let (src, dst) = self.accumulators.split_at_mut(ply + 1);
-                network::apply_move(&src[ply], &mut dst[0], &capture, position.turn());
-                position.play_unchecked(capture);
+                network::apply_move(&src[ply], &mut dst[0], &capture, child_position.turn());
+                child_position.play_unchecked(capture);
+                let child_hash = update_hash(position, &child_position, hash, capture);
+                self.stack[ply + 1].hash = child_hash;
+                transposition_table::prefetch(child_hash);
 
                 // For high depths, verify the move first with qsearch
                 if depth >= 2 * probcut_depth {
                     score = -self.quiescence(
-                        &position,
+                        &child_position,
                         &mut -probcut_margin,
                         -probcut_margin + 1,
                         ply + 1,
@@ -379,7 +397,7 @@ impl Negamax {
                 // For low depths, or after the above, verify with a reduced search
                 if depth < 2 * probcut_depth || score > probcut_margin {
                     score = -self.negamax(
-                        &position,
+                        &child_position,
                         depth - 4,
                         ply + 1,
                         -probcut_margin,
@@ -545,6 +563,9 @@ impl Negamax {
             let mut child_position = position.clone();
             child_position.play_unchecked(mov);
             self.stack[ply].mov = Some(mov);
+            let child_hash = update_hash(position, &child_position, hash, mov);
+            self.stack[ply + 1].hash = update_hash(position, &child_position, hash, mov);
+            transposition_table::prefetch(child_hash);
 
             self.node_count += 1;
 
