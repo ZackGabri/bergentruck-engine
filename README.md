@@ -9,12 +9,12 @@ Bergentruck currently supports standard chess, Chess960 / Fischer random chess (
 
 ### Strength
 
-|  Version  | CCRL 2+1 (Est.) | COPE All-Round Bullet | COPE All-Round Rapid | COPE DFRC All-Round Rapid |
-| :-------: | :-------------: | :-------------------: | :------------------: | :-----------------------: |
-|   v0.4    |      ~3403      |        ~3266          |           -          |             -             |
-|   v0.3    |      ~3259      |      3129 +/- 8       |      3236 +/- 15     |        3007 +/- 53        |
-|   v0.2    |      ~2434      |           -           |           -          |             -             |
-|   v0.1    |      ~1879      |           -           |           -          |             -             |
+|  Version  | CCRL 2+1 (Est.) | COPE Bullet | COPE Rapid | COPE DFRC Rapid |
+| :-------: | :-------------: | :---------: | :--------: | :-------------: |
+|   v0.4    |      ~3403      | 3264 +/- 11 | 3347 +/- 13|     ~3221       |
+|   v0.3    |      ~3259      | 3126 +/- 8  | 3236 +/- 15|   3007 +/- 53   |
+|   v0.2    |      ~2434      |      -      |     -      |        -        |
+|   v0.1    |      ~1879      |      -      |     -      |        -        |
 
 - CCRL 2+1 are based on STC progtests against various versions of Stash.
 - COPE chess link: https://cope-chess.live/
@@ -33,6 +33,7 @@ Bergentruck uses [shakmaty crate](https://crates.io/crates/Shakmaty) for board r
         - Reverse futility pruning (RFP)
         - Null move pruning (NMP)
     - Internal iterative reduction (IIR)
+    - Probcut pruning
     - Move loop pruning
         - Late move pruning (LMP)
         - Static exchange evaluation (SEE) pruning
@@ -44,12 +45,18 @@ Bergentruck uses [shakmaty crate](https://crates.io/crates/Shakmaty) for board r
     - SEE pruning
 - Transposition table (with age, depth and flag based replacement scheme)
 
+- Histories
+    - Quiet moves history (bonus + malus)
+    - 2-ply continuation history (conthist) (bonus + malus)
+    - Pawn and non-pawn static evaluation correction history (corrhist)
+    - All of the above + gravity
+
 - Move ordering: 
     - Hash move
     - MVV-LVA 
     - SEE
     - Killer moves
-    - Quiet moves: Quiet history + 2-ply continuation history (conthist)
+    - Quiet moves: Quiet history + 2-ply conthist
 - Time management: Hard and soft time management
 
 ### Evaluation
