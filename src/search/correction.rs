@@ -2,10 +2,11 @@ use Color::{Black, White};
 use Role::*;
 use shakmaty::{Board, Chess, Color, Piece, Position, Role, zobrist::ZobristValue};
 
-use crate::{search::negamax::Negamax, transposition_table::TTHash};
+use crate::{transposition_table::TTHash};
 
 const CORR_SIZE: usize = 16_384;
 const CORR_GRAIN: i32 = 256;
+const MAX_HISTORY: i32 = 16_384;
 
 pub struct CorrectionTable {
     pub entries: Box<[[i32; CORR_SIZE]; 2]>,
@@ -24,7 +25,14 @@ impl CorrectionTable {
         let index = Self::index(hash);
         let entry = &mut self.entries[side as usize][index];
 
-        Negamax::gravity(entry, bonus);
+        Self::gravity(entry, bonus);
+    }
+
+    #[inline(always)]
+    pub fn gravity(entry: &mut i32, bonus: i32) {
+        let clamped_bonus = bonus.clamp(-MAX_HISTORY, MAX_HISTORY);
+
+        *entry += clamped_bonus - *entry * clamped_bonus.abs() / MAX_HISTORY;
     }
 
     #[inline(always)]

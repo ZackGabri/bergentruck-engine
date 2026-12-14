@@ -125,10 +125,10 @@ pub struct Negamax {
     pub repetition: RepetitionTable,
 
     /// Usage: `quiet_history[color][from][to]`
-    quiet_history: [[[i32; 64]; 64]; 2],
+    quiet_history: [[[i16; 64]; 64]; 2],
     /// Usage: `cont_history[ply][color][previous_piece][previous_to][current_piece][current_to]`
     /// index
-    cont_history: Box<[[[[[[i32; 64]; 6]; 64]; 6]; 2]; CONT_HISTORY_SIZE]>,
+    cont_history: Box<[[[[[[i16; 64]; 6]; 64]; 6]; 2]; CONT_HISTORY_SIZE]>,
     correction_history: CorrectionHistory,
     stack: [MoveStackEntry; MAX_PLY],
     killer_move_table: [KillerMoves; MAX_PLY],
@@ -736,10 +736,11 @@ impl Negamax {
     }
 
     #[inline(always)]
-    pub fn gravity(entry: &mut i32, bonus: i32) {
-        let clamped_bonus = bonus.clamp(-MAX_HISTORY, MAX_HISTORY);
+    pub fn gravity(entry: &mut i16, bonus: i32) {
+        let bonus = bonus.clamp(-MAX_HISTORY, MAX_HISTORY);
+        let value = *entry as i32;
 
-        *entry += clamped_bonus - *entry * clamped_bonus.abs() / MAX_HISTORY;
+        *entry = (value + bonus - value * bonus.abs() / MAX_HISTORY) as i16;
     }
 
     #[inline(always)]
@@ -797,7 +798,7 @@ impl Negamax {
             score += self.cont_history[i][turn][prev_piece][prev_to][cur_piece][to];
         }
 
-        score
+        score as i32
     }
 
     #[inline(always)]
