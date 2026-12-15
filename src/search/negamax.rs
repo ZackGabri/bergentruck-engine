@@ -448,7 +448,7 @@ impl Negamax {
         let mut child_pv = PVariation::default();
         let mut quiets_tried: ArrayVec<Move, MAX_PSUEDO_MOVES> = ArrayVec::new();
 
-        for (move_index, (_, mov, passed_0see)) in moves.into_iter().enumerate() {
+        for (move_index, (move_score, mov, passed_0see)) in moves.into_iter().enumerate() {
             if excluded.is_some_and(|m| m == mov) {
                 continue;
             }
@@ -513,7 +513,13 @@ impl Negamax {
 
                 // History pruning
                 if is_quiet {
-                    let history = self.history_score(position.turn() as usize, ply, &mov);
+                    // 2_000_000_000 == hash value
+                    let history = if is_killer || move_score == 2_000_000_000 {
+                        self.history_score(turn as usize, ply, &mov)
+                    } else {
+                        // this should already be the history_score
+                        move_score
+                    };
                     let threshold = -4346 * 32 * (depth as i32) / 1024;
                     if history < threshold {
                         continue;
@@ -602,11 +608,8 @@ impl Negamax {
             // If we are in a non-PV node, OR we are in a PV-node examining moves after the 1st legal move
             else {
                 // Late move reductions (LMR)
-                let lmr_conditions = !in_check
-                    && depth >= 3
-                    && move_index >= 3
-                    && is_quiet
-                    && !self.killer_move_table[ply].contains_move(mov);
+                let lmr_conditions =
+                    !in_check && depth >= 3 && move_index >= 3 && is_quiet && !is_killer;
 
                 let mut lmr_reduction = 0;
                 if lmr_conditions {
