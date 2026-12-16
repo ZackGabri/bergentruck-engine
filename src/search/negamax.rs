@@ -464,7 +464,7 @@ impl Negamax {
             // Move loop pruning
             if !is_root && !pv_node && !in_check && !is_mate {
                 // Futility pruning
-                if depth <= 6 && move_index >= 4 {
+                if is_quiet && depth <= 6 && move_index >= 4 {
                     let static_eval = unsafe { static_eval.unwrap_unchecked() };
 
                     // Discard moves with no potential to raise alpha
