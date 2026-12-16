@@ -527,10 +527,8 @@ impl Negamax {
                 }
             }
 
-            // Check extension
-            let mut extension = in_check as i32;
-
             // Singular extensions
+            let mut extension = 0;
             if tt_hit
                 && let Some(tt_move) = tt_entry.best_move
                 && !is_root
@@ -539,8 +537,6 @@ impl Negamax {
                 && tt_entry.depth >= depth - 3
                 && tt_entry.bound == TTBound::Lower
             {
-                extension = 0;
-
                 let mut singular_pv = PVariation::default();
                 let sbeta = (tt_entry.score - depth as i32).max(-MATE_SCORE);
 
@@ -574,6 +570,11 @@ impl Negamax {
             transposition_table::prefetch(child_hash);
 
             self.node_count += 1;
+
+            // Check extension
+            if extension == 0 && in_check {
+                extension = 1;
+            }
 
             // Apply extension
             let new_depth = if move_index == 0 {
