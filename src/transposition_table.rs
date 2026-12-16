@@ -159,7 +159,9 @@ impl TTable {
 
         for i in (0..self.length).step_by(stride).take(SAMPLE) {
             sampled += 1;
-            if self.table[i].hash.0 != 0 {
+            let sample = &self.table[i];
+
+            if sample.hash.0 != 0 && sample.generation == self.generation {
                 used += 1;
             }
         }
@@ -168,16 +170,26 @@ impl TTable {
     }
 
     pub fn prefetch(&self, hash: TTHash) {
+        let index = self.get_index(&hash);
+        let ptr = unsafe { self.table.as_ptr().add(index) };
+
         #[cfg(target_arch = "x86_64")]
         unsafe {
             use std::arch::x86_64::{_MM_HINT_T0, _mm_prefetch};
-            let index = self.get_index(&hash);
-            let ptr = self.table.as_ptr().add(index);
             _mm_prefetch::<_MM_HINT_T0>(ptr as *const _);
         }
 
-        #[cfg(not(target_arch = "x86_64"))]
-        let _ = hash;
+        #[cfg(target_arch = "aarch64")]
+        unsafe {
+            std::arch::asm!(
+                "prfm pldl1keep, [{0}]", // L1 load prefetch
+                in(reg) ptr,
+                options(nostack, preserves_flags),
+            );
+        }
+
+        #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+        let _ = ptr;
     }
 }
 
