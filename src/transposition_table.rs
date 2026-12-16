@@ -159,7 +159,9 @@ impl TTable {
 
         for i in (0..self.length).step_by(stride).take(SAMPLE) {
             sampled += 1;
-            if self.table[i].hash.0 != 0 {
+            let sample = &self.table[i];
+
+            if sample.hash.0 != 0 && sample.generation == self.generation {
                 used += 1;
             }
         }
