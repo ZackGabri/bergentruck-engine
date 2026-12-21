@@ -45,7 +45,7 @@ fn main() -> Result<(), anyhow::Error> {
     let tokens: Vec<&str> = args.iter().map(String::as_str).collect();
     if !tokens.is_empty() {
         match tokens.as_slice() {
-            ["bench", ..] => return bench::bench(),
+            ["bench", max_depth @ ..] => return bench::bench(max_depth.join("").parse().ok()),
             ["speedtest", iters @ ..] => return bench::speedtest(iters.join("").parse().ok()),
             ["aspiration" | "aspirations", ..] => return bench::bench_windows(),
             #[cfg(feature = "pgnreader")]
@@ -254,8 +254,8 @@ fn main() -> Result<(), anyhow::Error> {
                 });
                 println!("Fen: {}", pos.board().board_fen());
             }
-            ["bench", ..] => {
-                if let Err(err) = bench::bench() {
+            ["bench", max_depth @ ..] => {
+                if let Err(err) = bench::bench(max_depth.join("").parse().ok()) {
                     println!("Bench Failed! {:?}", err);
                 }
             }

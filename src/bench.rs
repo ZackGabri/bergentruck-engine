@@ -60,7 +60,7 @@ const BENCH_POSITIONS: [&str; 50] = [
     "2r2b2/5p2/5k2/p1r1pP2/P2pB3/1P3P2/K1P3R1/7R w - - 23 93",
 ];
 
-pub const BENCH_DEPTH: usize = 11;
+pub const DEFAULT_BENCH_DEPTH: usize = 11;
 const BENCH_HASH: usize = 128;
 
 struct BenchResult {
@@ -81,7 +81,11 @@ impl BenchResult {
     }
 }
 
-fn run_bench(aspiration_window: Option<i32>, verbose: bool) -> anyhow::Result<BenchResult> {
+fn run_bench(
+    aspiration_window: Option<i32>,
+    verbose: bool,
+    max_depth: usize,
+) -> anyhow::Result<BenchResult> {
     crate::transposition_table::clear();
 
     FAIL_LOWS.store(0, Ordering::Relaxed);
@@ -98,7 +102,7 @@ fn run_bench(aspiration_window: Option<i32>, verbose: bool) -> anyhow::Result<Be
         let pos: Chess = fen.into_position(shakmaty::CastlingMode::Standard)?;
 
         let search_options = SearchOptions {
-            max_depth: Some(BENCH_DEPTH),
+            max_depth: Some(max_depth),
             bench: true,
             aspiration_window,
             ..Default::default()
@@ -128,14 +132,14 @@ fn run_bench(aspiration_window: Option<i32>, verbose: bool) -> anyhow::Result<Be
     })
 }
 
-pub fn bench() -> anyhow::Result<()> {
+pub fn bench(max_depth: Option<usize>) -> anyhow::Result<()> {
     let hash_before_starting = engine_options().get_number("Hash");
     engine_options()
         .set("Hash", &BENCH_HASH.to_string())
         .unwrap();
     crate::transposition_table::resize();
 
-    let result = run_bench(None, true)?;
+    let result = run_bench(None, true, max_depth.unwrap_or(DEFAULT_BENCH_DEPTH))?;
 
     println!("--------------------------------");
     println!("Total bench duration: {}ms", result.millis);
@@ -175,7 +179,7 @@ pub fn bench_windows() -> anyhow::Result<()> {
 
     let mut results: Vec<(i32, BenchResult)> = Vec::new();
     for window in MIN_WINDOW..=MAX_WINDOW {
-        let result = match run_bench(Some(window), false) {
+        let result = match run_bench(Some(window), false, DEFAULT_BENCH_DEPTH) {
             Ok(result) => result,
             Err(e) => {
                 // restore hash before bailing out
@@ -206,7 +210,7 @@ pub fn bench_windows() -> anyhow::Result<()> {
 
     println!("--------------------------------");
     results.sort_by_key(|(_, r)| r.nodes);
-    
+
     const K: usize = 10;
     for (rank, (window, result)) in results.iter().take(K).enumerate() {
         println!("#{}: window {window} ({} nodes)", rank + 1, result.nodes);
@@ -228,7 +232,7 @@ pub fn speedtest(iterations: Option<usize>) -> anyhow::Result<()> {
 
     let mut results: Vec<u64> = Vec::new();
     for i in 0..iterations {
-        let result = match run_bench(None, false) {
+        let result = match run_bench(None, false, DEFAULT_BENCH_DEPTH) {
             Ok(result) => result,
             Err(e) => {
                 // restore hash before bailing out
