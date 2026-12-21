@@ -120,7 +120,7 @@ impl Network {
 
 /// A column of the feature-weights matrix.
 /// Note the `align(64)`.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 #[repr(C, align(64))]
 pub struct Accumulator {
     vals: [i16; HIDDEN_SIZE],

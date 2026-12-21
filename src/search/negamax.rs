@@ -151,7 +151,10 @@ impl Negamax {
             correction_history: CorrectionHistory::new(),
             stack: [MoveStackEntry::default(); MAX_PLY],
             killer_move_table: [KillerMoves::default(); MAX_PLY],
-            accumulators: Box::new([[network::Accumulator::default(); 2]; MAX_PLY]),
+            accumulators: vec![[network::Accumulator::default(); 2]; MAX_PLY]
+                .into_boxed_slice()
+                .try_into()
+                .unwrap(),
 
             max_hard_nodes: None,
             hard_deadline: None,
