@@ -13,7 +13,6 @@ ifeq ($(OS),Windows_NT)
 	EXT := .exe
 	RMFILE := del
 	RMDIR := rmdir /s /q
-	SUPRRESS := 2> nul
 	MKDIR := mkdir
 	NAME := $(EXE).exe
 else
@@ -37,8 +36,17 @@ endif
 # $(call pgo,target-cpu,output-file)
 define pgo
 	: Run install command in case llvm-profdata is not already installed
-	rustup update
 	rustup component add llvm-tools
+
+	: Debug data
+	which rustc
+	which cargo
+	which llvm-profdata
+	rustc --print sysroot
+	rustc -vV
+	rustup which rustc
+	rustup show active-toolchain
+	llvm-profdata --version
 
 	: Clean any old PGO
 	$(CLEAN_PGO)
