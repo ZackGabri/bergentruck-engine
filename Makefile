@@ -72,8 +72,7 @@ define pgo
 endef
 
 openbench:
-	rustup update beta
-	rustup default beta
+	rustup default stable
 	$(call pgo,native,$(NAME))
 
 # openbench:
