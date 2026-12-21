@@ -4,10 +4,6 @@ VERSION = ???
 TMPDIR := $(CURDIR)/target
 PGODIR := $(TMPDIR)/pgo
 
-TARGET ?= $(shell rustc --print host-tuple)
-LIBDIR := $(shell rustc --print target-libdir)
-SYSROOT := $(shell rustc --print sysroot)
-
 ifeq ($(OS),Windows_NT)
 	INF := win
 	EXT := .exe
@@ -15,6 +11,7 @@ ifeq ($(OS),Windows_NT)
 	RMDIR := rmdir /s /q
 	MKDIR := mkdir
 	NAME := $(EXE).exe
+	CLEAN_PGO = if exist "$(PGODIR)" rmdir /s /q "$(PGODIR)"
 else
 	INF := linux
 	EXT :=
@@ -22,31 +19,35 @@ else
 	RMDIR := rm -rf
 	MKDIR := mkdir -p
 	NAME := $(EXE)
+	CLEAN_PGO = rm -rf "$(PGODIR)"
 endif
+
+# If rustup exists, use its toolchain for everything
+# So that another Rust install on PATH (I'm looking at you apple and homebrew) can't get mixed in
+RUSTUP_RUSTC := $(shell rustup which rustc)
+ifneq ($(RUSTUP_RUSTC),)
+	export RUSTC := $(RUSTUP_RUSTC)
+	CARGO := rustup run $(firstword $(shell rustup show active-toolchain)) cargo
+	INSTALL_TOOLS := rustup component add llvm-tools
+else
+	RUSTC := rustc
+	CARGO := cargo
+	INSTALL_TOOLS :=
+	# without rustup, use the llvm-profdata on PATH
+	PROFDATA ?= llvm-profdata
+endif
+
+HOST := $(shell "$(RUSTC)" --print host-tuple)
+SYSROOT := $(shell "$(RUSTC)" --print sysroot)
+TARGET ?= $(HOST)
 
 PGOEXE := $(EXE)-PGO$(EXT)
-PROFDATA ?= $(SYSROOT)/lib/rustlib/$(TARGET)/bin/llvm-profdata$(EXT)
-
-ifeq ($(OS),Windows_NT)
-    CLEAN_PGO = if exist "$(PGODIR)" rmdir /s /q "$(PGODIR)"
-else
-    CLEAN_PGO = rm -rf "$(PGODIR)"
-endif
+PROFDATA ?= $(SYSROOT)/lib/rustlib/$(HOST)/bin/llvm-profdata$(EXT)
 
 # $(call pgo,target-cpu,output-file)
 define pgo
-	: Run install command in case llvm-profdata is not already installed
-	rustup component add llvm-tools
-
-	: Debug data
-	which rustc
-	which cargo
-	which llvm-profdata
-	rustc --print sysroot
-	rustc -vV
-	rustup which rustc
-	rustup show active-toolchain
-	llvm-profdata --version
+	: Install llvm-profdata if it is missing
+	$(INSTALL_TOOLS)
 
 	: Clean any old PGO
 	$(CLEAN_PGO)
@@ -55,16 +56,16 @@ define pgo
 	$(MKDIR) "$(PGODIR)/$(1)/raw"
 
 	: Build a binary that can output profiling data
- 	cargo rustc -r --target $(TARGET) --target-dir "$(PGODIR)/$(1)/gen" --config "build.rustflags=['-Ctarget-cpu=$(1)','-Cprofile-generate=$(PGODIR)/$(1)/raw']" -- --emit link="$(PGODIR)/$(1)/$(PGOEXE)"
-	
+	$(CARGO) rustc -r --target $(TARGET) --target-dir "$(PGODIR)/$(1)/gen" --config "build.rustflags=['-Ctarget-cpu=$(1)','-Cprofile-generate=$(PGODIR)/$(1)/raw']" -- --emit link="$(PGODIR)/$(1)/$(PGOEXE)"
+
 	: Run bench to generate some profiling data
 	"$(PGODIR)/$(1)/$(PGOEXE)" bench
 
 	: Merge all the raw profiling data together 
- 	"$(PROFDATA)" merge -o "$(PGODIR)/$(1)/merged.profdata" "$(PGODIR)/$(1)/raw/"
+	"$(PROFDATA)" merge -o "$(PGODIR)/$(1)/merged.profdata" "$(PGODIR)/$(1)/raw/"
 
 	: Build again using the new profiling data
- 	cargo rustc -r --target $(TARGET) --target-dir "$(PGODIR)/$(1)/use" --config "build.rustflags=['-Ctarget-cpu=$(1)','-Cprofile-use=$(PGODIR)/$(1)/merged.profdata'$(CRT)]" -- --emit link="$(2)"
+	$(CARGO) rustc -r --target $(TARGET) --target-dir "$(PGODIR)/$(1)/use" --config "build.rustflags=['-Ctarget-cpu=$(1)','-Cprofile-use=$(PGODIR)/$(1)/merged.profdata']" -- --emit link="$(2)"
 endef
 
 openbench:
