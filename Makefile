@@ -59,7 +59,7 @@ define pgo
 	$(CARGO) rustc -r --target $(TARGET) --target-dir "$(PGODIR)/$(1)/gen" --config "build.rustflags=['-Ctarget-cpu=$(1)','-Cprofile-generate=$(PGODIR)/$(1)/raw']" -- --emit link="$(PGODIR)/$(1)/$(PGOEXE)"
 
 	: Run bench to generate some profiling data
-	"$(PGODIR)/$(1)/$(PGOEXE)" bench
+	"$(PGODIR)/$(1)/$(PGOEXE)" bench 15
 
 	: Merge all the raw profiling data together 
 	"$(PROFDATA)" merge -o "$(PGODIR)/$(1)/merged.profdata" "$(PGODIR)/$(1)/raw/"
