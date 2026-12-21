@@ -37,6 +37,7 @@ endif
 # $(call pgo,target-cpu,output-file)
 define pgo
 	: Run install command in case llvm-profdata is not already installed
+	rustup update
 	rustup component add llvm-tools
 
 	: Clean any old PGO
@@ -52,7 +53,7 @@ define pgo
 	"$(PGODIR)/$(1)/$(PGOEXE)" bench
 
 	: Merge all the raw profiling data together 
- 	"$(PROFDATA)" merge -o "$(PGODIR)/$(1)/merged.profdata" "$(PGODIR)/$(1)/raw"/*.profraw
+ 	"$(PROFDATA)" merge -o "$(PGODIR)/$(1)/merged.profdata" "$(PGODIR)/$(1)/raw/*.profraw"
 
 	: Build again using the new profiling data
  	cargo rustc -r --target $(TARGET) --target-dir "$(PGODIR)/$(1)/use" --config "build.rustflags=['-Ctarget-cpu=$(1)','-Cprofile-use=$(PGODIR)/$(1)/merged.profdata'$(CRT)]" -- --emit link="$(2)"
