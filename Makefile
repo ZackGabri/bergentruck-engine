@@ -46,6 +46,9 @@ PROFDATA ?= $(SYSROOT)/lib/rustlib/$(HOST)/bin/llvm-profdata$(EXT)
 
 # $(call pgo,target-cpu,output-file)
 define pgo
+	: Debug
+	$(RUSTC) -vV
+
 	: Install llvm-profdata if it is missing
 	$(INSTALL_TOOLS)
 
