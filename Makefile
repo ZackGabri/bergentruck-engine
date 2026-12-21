@@ -6,44 +6,55 @@ PGODIR := $(TMPDIR)/pgo
 
 TARGET ?= $(shell rustc --print host-tuple)
 LIBDIR := $(shell rustc --print target-libdir)
+SYSROOT := $(shell rustc --print sysroot)
 
 ifeq ($(OS),Windows_NT)
-    INF := win
-    EXT := .exe
-    RMFILE := del
-    RMDIR := rmdir /s /q
-    MKDIR := mkdir
-    NAME := $(EXE).exe
+	INF := win
+	EXT := .exe
+	RMFILE := del
+	RMDIR := rmdir /s /q
+	SUPRRESS := 2> nul
+	MKDIR := mkdir
+	NAME := $(EXE).exe
 else
-    INF := linux
-    EXT :=
-    RMFILE := rm -f
-    RMDIR := rm -rf
-    MKDIR := mkdir -p
-    NAME := $(EXE)
+	INF := linux
+	EXT :=
+	RMFILE := rm -f
+	RMDIR := rm -rf
+	MKDIR := mkdir -p
+	NAME := $(EXE)
 endif
 
 PGOEXE := $(EXE)-PGO$(EXT)
-PROFDATA ?= $(LIBDIR)/../bin/llvm-profdata$(EXT)
+PROFDATA ?= $(SYSROOT)/lib/rustlib/$(TARGET)/bin/llvm-profdata$(EXT)
+
+ifeq ($(OS),Windows_NT)
+    CLEAN_PGO = if exist "$(PGODIR)" rmdir /s /q "$(PGODIR)"
+else
+    CLEAN_PGO = rm -rf "$(PGODIR)"
+endif
 
 # $(call pgo,target-cpu,output-file)
 define pgo
-    : Run install command in case llvm-profdata is not already installed
-    rustup component add llvm-tools
+	: Run install command in case llvm-profdata is not already installed
+	rustup component add llvm-tools
 
-    : Clean any old PGO
-    $(RMDIR) "${PGODIR}"
+	: Clean any old PGO
+	$(CLEAN_PGO)
 
-    : Build a binary that can output profiling data
+	: Create the profiling data directory
+	$(MKDIR) "$(PGODIR)/$(1)/raw"
+
+	: Build a binary that can output profiling data
  	cargo rustc -r --target $(TARGET) --target-dir "$(PGODIR)/$(1)/gen" --config "build.rustflags=['-Ctarget-cpu=$(1)','-Cprofile-generate=$(PGODIR)/$(1)/raw']" -- --emit link="$(PGODIR)/$(1)/$(PGOEXE)"
-    
-    : Run bench to generate some profiling data
-    "$(PGODIR)/$(1)/$(PGOEXE)" bench
+	
+	: Run bench to generate some profiling data
+	"$(PGODIR)/$(1)/$(PGOEXE)" bench
 
-    : Merge all the raw profiling data together 
- 	"$(PROFDATA)" merge -o "$(PGODIR)/$(1)/merged.profdata" "$(PGODIR)/$(1)/raw"
+	: Merge all the raw profiling data together 
+ 	"$(PROFDATA)" merge -o "$(PGODIR)/$(1)/merged.profdata" "$(PGODIR)/$(1)/raw"/*.profraw
 
-    : Build again using the new profiling data
+	: Build again using the new profiling data
  	cargo rustc -r --target $(TARGET) --target-dir "$(PGODIR)/$(1)/use" --config "build.rustflags=['-Ctarget-cpu=$(1)','-Cprofile-use=$(PGODIR)/$(1)/merged.profdata'$(CRT)]" -- --emit link="$(2)"
 endef
 
