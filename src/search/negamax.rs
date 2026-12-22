@@ -54,22 +54,18 @@ impl std::fmt::Display for PVariation {
 
 #[derive(Default, Clone, Copy)]
 struct KillerMoves {
-    moves: [Option<Move>; 2],
+    moves: [Option<Move>; 1],
 }
 
 impl KillerMoves {
     #[inline(always)]
     fn insert_move(&mut self, m: Move) {
-        if self.moves[0] == Some(m) {
-            return;
-        }
-        self.moves[1] = self.moves[0];
         self.moves[0] = Some(m);
     }
 
     #[inline(always)]
     fn contains_move(&self, m: Move) -> bool {
-        self.moves[0] == Some(m) || self.moves[1] == Some(m)
+        self.moves[0] == Some(m)
     }
 }
 
