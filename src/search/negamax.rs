@@ -52,23 +52,6 @@ impl std::fmt::Display for PVariation {
     }
 }
 
-#[derive(Default, Clone, Copy)]
-struct KillerMoves {
-    moves: [Option<Move>; 1],
-}
-
-impl KillerMoves {
-    #[inline(always)]
-    fn insert_move(&mut self, m: Move) {
-        self.moves[0] = Some(m);
-    }
-
-    #[inline(always)]
-    fn contains_move(&self, m: Move) -> bool {
-        self.moves[0] == Some(m)
-    }
-}
-
 pub const MAX_PSUEDO_MOVES: usize = 280;
 
 // Late Move Reductions table
@@ -127,7 +110,6 @@ pub struct Negamax {
     cont_history: Box<[[[[[[i32; 64]; 6]; 64]; 6]; 2]; CONT_HISTORY_SIZE]>,
     correction_history: CorrectionHistory,
     stack: [MoveStackEntry; MAX_PLY],
-    killer_move_table: [KillerMoves; MAX_PLY],
     accumulators: Box<[[network::Accumulator; 2]; MAX_PLY]>,
 
     pub max_hard_nodes: Option<u64>, // maximum number of nodes to search
@@ -146,7 +128,6 @@ impl Negamax {
             cont_history: unsafe { Box::new_zeroed().assume_init() },
             correction_history: CorrectionHistory::new(),
             stack: [MoveStackEntry::default(); MAX_PLY],
-            killer_move_table: [KillerMoves::default(); MAX_PLY],
             accumulators: Box::new([[network::Accumulator::default(); 2]; MAX_PLY]),
 
             max_hard_nodes: None,
@@ -455,7 +436,6 @@ impl Negamax {
 
             let is_mate = max.abs() >= crate::search::MATE_THRESHOLD;
             let is_quiet = !mov.is_capture() && !mov.is_promotion();
-            let is_killer = self.killer_move_table[ply].contains_move(mov);
 
             // Move loop pruning
             if !is_root && !pv_node && !in_check && !is_mate {
@@ -470,7 +450,7 @@ impl Negamax {
                 }
 
                 // Late move pruning (LMP)
-                if is_quiet && !is_killer {
+                if is_quiet {
                     let mut lmp_threshold = 5 + 4 * depth * depth;
 
                     if !improving {
@@ -510,7 +490,7 @@ impl Negamax {
                 // History pruning
                 if is_quiet {
                     // 2_000_000_000 == hash value
-                    let history = if is_killer || move_score == 2_000_000_000 {
+                    let history = if move_score == 2_000_000_000 {
                         self.history_score(turn as usize, ply, &mov)
                     } else {
                         // this should already be the history_score
@@ -604,8 +584,7 @@ impl Negamax {
             // If we are in a non-PV node, OR we are in a PV-node examining moves after the 1st legal move
             else {
                 // Late move reductions (LMR)
-                let lmr_conditions =
-                    !in_check && depth >= 3 && move_index >= 3 && is_quiet && !is_killer;
+                let lmr_conditions = !in_check && depth >= 3 && move_index >= 3 && is_quiet;
 
                 let mut lmr_reduction = 0;
                 if lmr_conditions {
@@ -682,7 +661,6 @@ impl Negamax {
 
                     self.update_history(turn, &mov, bonus);
                     self.update_cont_history(turn, ply, &mov, cont_bonus);
-                    self.store_killer_move(ply, mov);
 
                     // history maluses
                     for q in &quiets_tried {
@@ -951,7 +929,6 @@ impl Negamax {
     ) -> Vec<(i32, Move, Option<bool>)> {
         let move_list = position.legal_moves();
         let turn = position.turn() as usize;
-        let killers = self.killer_move_table[ply];
 
         let mut scored: Vec<(i32, Move, Option<bool>)> = Vec::with_capacity(move_list.len());
         for m in move_list {
@@ -967,8 +944,6 @@ impl Negamax {
                     above_0_see = Some(true);
                     1_000_000_000 + mvv_lva
                 }
-            } else if killers.contains_move(m) {
-                900_000_000 // Same value as MVV-LVA so it's above bad captures but below good ones
             } else {
                 // History moves
                 self.history_score(turn, ply, &m)
@@ -990,11 +965,5 @@ impl Negamax {
                 100000 // aka show all normal moves last
             }
         });
-    }
-
-    fn store_killer_move(&mut self, ply: usize, m: Move) {
-        if !self.killer_move_table[ply].contains_move(m) {
-            self.killer_move_table[ply].insert_move(m);
-        }
     }
 }
