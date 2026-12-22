@@ -6,8 +6,9 @@ use shakmaty::{Chess, Move, MoveList, Position};
 
 use crate::nn::network;
 use crate::search::correction::CorrectionHistory;
+use crate::search::movepicker::MovePicker;
 use crate::search::repetition::RepetitionTable;
-use crate::search::{MATE_SCORE, MATE_THRESHOLD, MAX_PLY};
+use crate::search::{MATE_SCORE, MATE_THRESHOLD, MAX_PLY, MAX_PSUEDO_MOVES};
 use crate::transposition_table::{self, TTBound, TTEntry, TTHash};
 
 const MAX_HISTORY: i32 = 16_384;
@@ -51,8 +52,6 @@ impl std::fmt::Display for PVariation {
         write!(f, "{output}")
     }
 }
-
-pub const MAX_PSUEDO_MOVES: usize = 280;
 
 // Late Move Reductions table
 // 3D LMR table: [is_quiet][depth][move_num]
@@ -410,8 +409,8 @@ impl Negamax {
 
         let mut max = -MATE_SCORE;
 
-        let moves = self.get_sorted_moves(position, ply, &tt_entry.best_move);
-        if moves.is_empty() {
+        let mut move_picker = MovePicker::new(position, tt_entry.best_move, ply);
+        if move_picker.is_empty() {
             if in_check {
                 // checkmate
                 return -MATE_SCORE + ply as i32;
@@ -425,7 +424,11 @@ impl Negamax {
         let mut child_pv = PVariation::default();
         let mut quiets_tried: ArrayVec<Move, MAX_PSUEDO_MOVES> = ArrayVec::new();
 
-        for (move_index, (move_score, mov, passed_0see)) in moves.into_iter().enumerate() {
+        for move_index in 0.. {
+            let Some((move_score, mov, passed_0see)) = move_picker.next(self) else {
+                break;
+            };
+
             if excluded.is_some_and(|m| m == mov) {
                 continue;
             }
@@ -752,7 +755,7 @@ impl Negamax {
     }
 
     #[inline(always)]
-    fn history_score(&self, turn: usize, ply: usize, mov: &Move) -> i32 {
+    pub fn history_score(&self, turn: usize, ply: usize, mov: &Move) -> i32 {
         let from = mov.from().unwrap() as usize;
         let to = mov.to() as usize;
         let cur_piece = mov.role() as usize - 1;
