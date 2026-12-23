@@ -926,42 +926,6 @@ impl Negamax {
         best_value
     }
 
-    fn get_sorted_moves(
-        &self,
-        position: &Chess,
-        ply: usize,
-        hash_move: &Option<Move>,
-    ) -> Vec<(i32, Move, Option<bool>)> {
-        let move_list = position.legal_moves();
-        let turn = position.turn() as usize;
-
-        let mut scored: Vec<(i32, Move, Option<bool>)> = Vec::with_capacity(move_list.len());
-        for m in move_list {
-            let mut above_0_see = None;
-            let score = if Some(m) == *hash_move {
-                2_000_000_000 // Hash move is highest priority
-            } else if let Some(victim) = m.capture() {
-                let mvv_lva = super::eval::MVV_LVA[victim as usize - 1][m.role() as usize - 1];
-                if !super::see::see(position, &m, 0) {
-                    above_0_see = Some(false);
-                    -1_000_000_000 + mvv_lva // after quiets
-                } else {
-                    above_0_see = Some(true);
-                    1_000_000_000 + mvv_lva
-                }
-            } else {
-                // History moves
-                self.history_score(turn, ply, &m)
-            };
-
-            scored.push((score, m, above_0_see));
-        }
-
-        // sort the scores
-        scored.sort_unstable_by_key(|&(s, _, _)| -s);
-        scored
-    }
-
     fn sort_captures(&self, moves: &mut MoveList) {
         moves.sort_unstable_by_key(|m| {
             if let Some(victim) = m.capture() {
