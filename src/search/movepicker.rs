@@ -62,6 +62,25 @@ impl<'a> MovePicker<'a> {
         }
     }
 
+    pub fn captures(position: &'a Chess, hash_move: Option<Move>, ply: usize) -> Self {
+        Self {
+            position,
+            moves: position.capture_moves(),
+            scored: ArrayVec::new(),
+            bad_noisies: ArrayVec::new(),
+            bad_index: 0,
+            turn: position.turn(),
+            hash_move,
+            ply,
+            skip_quiets: true,
+            stage: if hash_move.is_some() {
+                MovePickerStage::TTMove
+            } else {
+                MovePickerStage::ScoreNoisy
+            },
+        }
+    }
+
     // todo: move history into it's own struct/file
     // so we don't have to take a refernce to negamax
     pub fn next(&mut self, search: &Negamax) -> Option<PickedMove> {

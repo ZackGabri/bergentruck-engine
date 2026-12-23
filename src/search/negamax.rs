@@ -864,15 +864,16 @@ impl Negamax {
             *alpha = best_value;
         }
 
-        let mut captures = position.capture_moves();
-        self.sort_captures(&mut captures);
+        let tt_move = if tt_hit { tt_entry.best_move } else { None };
 
         let mut best_move = None;
+        let mut picker = MovePicker::captures(position, tt_move, ply);
 
-        for capture in captures {
-            // SEE Pruning
-            if !super::see::see(position, &capture, 0) {
-                continue;
+        while let Some((_, capture, passed_0see)) = picker.next(self) {
+            match passed_0see {
+                Some(false) => break, // only bad captures remain
+                None if !super::see::see(position, &capture, 0) => continue, // TT move
+                _ => {}
             }
 
             let mut child_position = position.clone();
