@@ -1,5 +1,5 @@
 use arrayvec::ArrayVec;
-use shakmaty::{Chess, Color, Move, MoveList, Position};
+use shakmaty::{Chess, Color, Move, MoveList, Position, Role};
 
 use crate::search::MAX_PSUEDO_MOVES;
 use crate::search::eval::MVV_LVA;
@@ -7,6 +7,7 @@ use crate::search::negamax::Negamax;
 use crate::search::see::see;
 
 const TT_SCORE: i32 = 2_000_000_000;
+const QUEEN_PROMOTION_BONUS: i32 = 100_000;
 const GOOD_NOISY_SCORE: i32 = 1_000_000_000;
 const BAD_NOISY_SCORE: i32 = -1_000_000_000;
 
@@ -74,13 +75,24 @@ impl<'a> MovePicker<'a> {
                 }
                 MovePickerStage::ScoreNoisy => {
                     for &m in &self.moves {
-                        if let Some(victim) = m.capture() {
-                            let mvv_lva_score = MVV_LVA[victim as usize - 1][m.role() as usize - 1];
-                            self.scored.push((mvv_lva_score, m));
+                        if m.capture().is_none() && m.promotion().is_none() {
+                            continue;
                         }
+
+                        let mut score = m.capture().map_or(0, |victim| {
+                            MVV_LVA[victim as usize - 1][m.role() as usize - 1]
+                        });
+
+                        if m.promotion() == Some(Role::Queen) {
+                            score += QUEEN_PROMOTION_BONUS;
+                        }
+
+                        self.scored.push((score, m));
                     }
 
-                    self.moves.retain(|m| m.capture().is_none());
+                    self.moves
+                        .retain(|m| m.capture().is_none() && m.promotion().is_none());
+
                     self.stage = MovePickerStage::GoodNoisy;
                 }
                 MovePickerStage::GoodNoisy => match pick_best(&mut self.scored) {
@@ -89,6 +101,7 @@ impl<'a> MovePicker<'a> {
                         if see(self.position, &m, 0) {
                             return Some((GOOD_NOISY_SCORE + score, m, Some(true)));
                         }
+
                         self.bad_noisies.push((BAD_NOISY_SCORE + score, m));
                     }
 
