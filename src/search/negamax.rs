@@ -503,6 +503,7 @@ impl Negamax {
                     };
                     let threshold = -4346 * 32 * (depth as i32) / 1024;
                     if history < threshold {
+                        move_picker.skip_quiets();
                         continue;
                     }
                 }
