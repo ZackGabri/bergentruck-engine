@@ -38,6 +38,7 @@ pub struct MovePicker<'a> {
     ply: usize,
     hash_move: Option<Move>,
     turn: Color,
+    skip_quiets: bool,
     stage: MovePickerStage,
 }
 
@@ -52,6 +53,7 @@ impl<'a> MovePicker<'a> {
             turn: position.turn(),
             hash_move,
             ply,
+            skip_quiets: false,
             stage: if hash_move.is_some() {
                 MovePickerStage::TTMove
             } else {
@@ -108,6 +110,11 @@ impl<'a> MovePicker<'a> {
                     None => self.stage = MovePickerStage::ScoreQuiets,
                 },
                 MovePickerStage::ScoreQuiets => {
+                    if self.skip_quiets {
+                        self.stage = MovePickerStage::BadNoisy;
+                        continue;
+                    }
+
                     let turn = self.turn as usize;
 
                     for &m in &self.moves {
@@ -117,10 +124,16 @@ impl<'a> MovePicker<'a> {
 
                     self.stage = MovePickerStage::Quiets;
                 }
-                MovePickerStage::Quiets => match pick_best(&mut self.scored) {
-                    Some((score, m)) => return Some((score, m, None)),
-                    None => self.stage = MovePickerStage::BadNoisy,
-                },
+                MovePickerStage::Quiets => {
+                    if self.skip_quiets {
+                        self.stage = MovePickerStage::BadNoisy;
+                        continue;
+                    }
+                    match pick_best(&mut self.scored) {
+                        Some((score, m)) => return Some((score, m, None)),
+                        None => self.stage = MovePickerStage::BadNoisy,
+                    }
+                }
                 MovePickerStage::BadNoisy => match self.bad_noisies.get(self.bad_index) {
                     Some(&(score, m)) => {
                         self.bad_index += 1;
@@ -134,8 +147,14 @@ impl<'a> MovePicker<'a> {
         }
     }
 
+    #[inline(always)]
     pub fn is_empty(&self) -> bool {
         self.moves.is_empty()
+    }
+
+    #[inline(always)]
+    pub fn skip_quiets(&mut self) {
+        self.skip_quiets = true;
     }
 }
 

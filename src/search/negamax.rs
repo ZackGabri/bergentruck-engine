@@ -448,6 +448,7 @@ impl Negamax {
 
                     // Discard moves with no potential to raise alpha
                     if static_eval + (86 + 70 * depth) as i32 <= alpha {
+                        move_picker.skip_quiets();
                         continue;
                     }
                 }
@@ -463,6 +464,7 @@ impl Negamax {
                     }
 
                     if move_index >= lmp_threshold {
+                        move_picker.skip_quiets();
                         continue;
                     }
                 }
