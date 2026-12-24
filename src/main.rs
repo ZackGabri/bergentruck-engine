@@ -2,6 +2,8 @@ use std::io::{self, Write};
 use std::sync::OnceLock;
 use std::time::Duration;
 
+use mimalloc::MiMalloc;
+
 use shakmaty::fen::Fen;
 use shakmaty::uci::UciMove;
 use shakmaty::{Chess, Position};
@@ -11,6 +13,9 @@ use crate::options::EngineOptions;
 use crate::search::SearchOptions;
 use crate::search::repetition::RepetitionTable;
 use crate::search::threads::SearchThread;
+
+#[global_allocator]
+static GLOBAL: MiMalloc = MiMalloc;
 
 mod bench;
 mod nn;
@@ -28,6 +33,9 @@ pub fn engine_options() -> &'static EngineOptions {
 }
 
 fn main() -> Result<(), anyhow::Error> {
+    mimalloc::option_set_enabled(mimalloc::sys::mi_option_allow_large_os_pages, true);
+    mimalloc::option_set_enabled(mimalloc::sys::mi_option_allow_thp, true);
+
     let mut pos = Chess::default();
 
     let stdin = io::stdin();
