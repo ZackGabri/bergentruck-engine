@@ -10,7 +10,7 @@ pub fn default_options_list() -> &'static Vec<EngineOption<'static>> {
     DEFAULTS.get_or_init(|| {
         vec![
             // Hash table size in megabytes
-            EngineOption::new("Hash", OptionType::Spin(1..=2048, 128)),
+            EngineOption::new("Hash", OptionType::Spin(1..=8192, 128)),
             EngineOption::new("Clear Hash", OptionType::Button(transposition_table::clear)),
             // The default depth the engine will search to
             EngineOption::new("Default Depth", OptionType::Spin(1..=64, 7)),
