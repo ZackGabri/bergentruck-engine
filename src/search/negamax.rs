@@ -107,7 +107,10 @@ pub struct Negamax {
     /// Usage: `cont_history[ply][color][previous_piece][previous_to][current_piece][current_to]`
     /// index
     cont_history: Box<[[[[[[i32; 64]; 6]; 64]; 6]; 2]; CONT_HISTORY_SIZE]>,
+    /// Usage: `capture_history[moved_piece][to_square][captured_piece]`
+    capture_history: Box<[[[i32; 6]; 64]; 6]>,
     correction_history: CorrectionHistory,
+
     stack: [MoveStackEntry; MAX_PLY],
     accumulators: Box<[[network::Accumulator; 2]; MAX_PLY]>,
 
@@ -126,6 +129,8 @@ impl Negamax {
             quiet_history: [[[0; 64]; 64]; 2],
             cont_history: unsafe { Box::new_zeroed().assume_init() },
             correction_history: CorrectionHistory::new(),
+            capture_history: unsafe { Box::new_zeroed().assume_init() },
+
             stack: [MoveStackEntry::default(); MAX_PLY],
             accumulators: Box::new([[network::Accumulator::default(); 2]; MAX_PLY]),
 
@@ -423,6 +428,7 @@ impl Negamax {
         let mut best_move = None;
         let mut child_pv = PVariation::default();
         let mut quiets_tried: ArrayVec<Move, MAX_PSUEDO_MOVES> = ArrayVec::new();
+        let mut captures_tried: ArrayVec<Move, MAX_PSUEDO_MOVES> = ArrayVec::new();
 
         for move_index in 0.. {
             let Some((move_score, mov, passed_0see)) = move_picker.next(self) else {
@@ -438,7 +444,8 @@ impl Negamax {
             }
 
             let is_mate = max.abs() >= crate::search::MATE_THRESHOLD;
-            let is_quiet = !mov.is_capture() && !mov.is_promotion();
+            let is_capture = mov.is_capture();
+            let is_quiet = !is_capture && !mov.is_promotion();
 
             // Move loop pruning
             if !is_root && !pv_node && !in_check && !is_mate {
@@ -675,11 +682,35 @@ impl Negamax {
                     }
                 }
 
+                if is_capture {
+                    let capt_bonus = (232 * depth - 48) as i32;
+                    let tt_bonus = if tt_hit && tt_entry.best_move == Some(mov) {
+                        66
+                    } else {
+                        0
+                    };
+                    self.update_capture_history(&mov, capt_bonus + tt_bonus);
+                }
+
+                // all captures are penalized regardless of the move that caused the cut off
+                for c in &captures_tried {
+                    let capt_maluse = (166 * depth - 74) as i32;
+                    let tt_maluse = if tt_hit && tt_entry.best_move == Some(*c) {
+                        66
+                    } else {
+                        51
+                    };
+                    self.update_capture_history(c, -(capt_maluse + tt_maluse));
+                }
+
                 break;
             }
 
             if is_quiet {
                 quiets_tried.push(mov);
+            }
+            if is_capture {
+                captures_tried.push(mov);
             }
         }
 
@@ -781,6 +812,31 @@ impl Negamax {
         }
 
         score
+    }
+
+    #[inline(always)]
+    fn update_capture_history(&mut self, mov: &Move, bonus: i32) {
+        let Some(captured_piece) = mov.capture() else {
+            return;
+        };
+
+        let moved_piece = mov.role() as usize - 1;
+        let to_square = mov.to() as usize;
+
+        let entry = &mut self.capture_history[moved_piece][to_square][captured_piece as usize - 1];
+        Self::gravity(entry, bonus);
+    }
+
+    #[inline(always)]
+    pub fn capture_history_score(&self, mov: &Move) -> i32 {
+        let Some(captured_piece) = mov.capture() else {
+            return 0;
+        };
+
+        let moved_piece = mov.role() as usize - 1;
+        let to_square = mov.to() as usize;
+
+        self.capture_history[moved_piece][to_square][captured_piece as usize - 1]
     }
 
     #[inline(always)]
