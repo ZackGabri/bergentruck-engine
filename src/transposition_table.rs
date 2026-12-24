@@ -2,7 +2,7 @@ use std::{cell::UnsafeCell, sync::OnceLock};
 
 use shakmaty::zobrist::Zobrist64;
 
-use crate::search::MATE_SCORE;
+use crate::search::{MATE_SCORE, MATE_THRESHOLD};
 
 // SAFETY:
 // We allow benign data races:
@@ -190,6 +190,25 @@ impl TTable {
 
         #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
         let _ = ptr;
+    }
+}
+
+pub const fn to_tt(score: i32, ply: usize) -> i32 {
+    if score >= MATE_THRESHOLD {
+        score + ply as i32
+    } else if score <= -MATE_THRESHOLD {
+        score - ply as i32
+    } else {
+        score
+    }
+}
+pub const fn to_search(score: i32, ply: usize) -> i32 {
+    if score >= MATE_THRESHOLD {
+        score - ply as i32
+    } else if score <= -MATE_THRESHOLD {
+        score + ply as i32
+    } else {
+        score
     }
 }
 

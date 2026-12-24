@@ -193,6 +193,7 @@ impl Negamax {
         } else {
             false
         };
+        let tt_score = transposition_table::to_search(tt_entry.score, ply);
 
         pv.length = 0; // ensure fresh pv
         // tt probing and cutoffs
@@ -201,20 +202,20 @@ impl Negamax {
                 TTBound::Exact => {
                     pv.line[pv.length] = tt_entry.best_move;
                     pv.length += 1;
-                    return tt_entry.score;
+                    return tt_score;
                 }
                 TTBound::Lower => {
-                    if tt_entry.score >= beta {
+                    if tt_score >= beta {
                         pv.line[pv.length] = tt_entry.best_move;
                         pv.length += 1;
-                        return tt_entry.score;
+                        return tt_score;
                     }
                 }
                 TTBound::Upper => {
-                    if tt_entry.score < alpha {
+                    if tt_score < alpha {
                         pv.line[pv.length] = tt_entry.best_move;
                         pv.length += 1;
-                        return tt_entry.score;
+                        return tt_score;
                     }
                 }
             }
@@ -338,7 +339,7 @@ impl Negamax {
             && !in_check
             && excluded.is_none()
             && beta.abs() < MATE_THRESHOLD
-            && (!tt_hit || tt_entry.score > probcut_margin || tt_entry.depth < depth - 3)
+            && (!tt_hit || tt_score > probcut_margin || tt_entry.depth < depth - 3)
         {
             let mut captures = position.capture_moves();
             self.sort_captures(&mut captures);
@@ -524,7 +525,7 @@ impl Negamax {
                 extension = 0;
 
                 let mut singular_pv = PVariation::default();
-                let sbeta = (tt_entry.score - depth as i32).max(-MATE_SCORE);
+                let sbeta = (tt_score - depth as i32).max(-MATE_SCORE);
 
                 self.stack[ply].excluded = Some(tt_move);
                 let score = self.negamax(
@@ -709,7 +710,7 @@ impl Negamax {
                     bound,
                     best_move,
                     static_eval: raw_eval.unwrap_or(-MATE_SCORE), // raw
-                    score: max,
+                    score: transposition_table::to_tt(max, ply),
                     generation: transposition_table::get_age(),
                 },
             );
@@ -837,12 +838,13 @@ impl Negamax {
         let hash = self.stack[ply].hash;
         let tt_entry = transposition_table::get(hash);
         let tt_hit = tt_entry.hash == hash;
+        let tt_score = transposition_table::to_search(tt_entry.score, ply);
 
-        if tt_hit && !pv_node && tt_entry.score.abs() < MATE_THRESHOLD {
+        if tt_hit && !pv_node && tt_score.abs() < MATE_THRESHOLD {
             match tt_entry.bound {
-                TTBound::Exact => return tt_entry.score,
-                TTBound::Lower if tt_entry.score >= beta => return tt_entry.score,
-                TTBound::Upper if tt_entry.score <= *alpha => return tt_entry.score,
+                TTBound::Exact => return tt_score,
+                TTBound::Lower if tt_score >= beta => return tt_score,
+                TTBound::Upper if tt_score <= *alpha => return tt_score,
                 _ => {}
             }
         }
@@ -931,7 +933,7 @@ impl Negamax {
                 bound,
                 best_move,
                 static_eval,
-                score: best_value,
+                score: transposition_table::to_tt(best_value, ply),
                 generation: transposition_table::get_age(),
             },
         );
