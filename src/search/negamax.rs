@@ -822,11 +822,7 @@ impl Negamax {
         ply: usize,
         pv_node: bool,
     ) -> i32 {
-        if self.has_reached_limit() {
-            return self.static_eval(position, ply);
-        }
-
-        if ply >= MAX_PLY - 1 {
+        if self.has_reached_limit() || ply >= MAX_PLY - 1 {
             return self.static_eval(position, ply);
         }
 
@@ -835,6 +831,7 @@ impl Negamax {
         }
 
         let original_alpha = *alpha;
+        let in_check = position.is_check();
 
         // TT probe
         let hash = self.stack[ply].hash;
@@ -850,38 +847,53 @@ impl Negamax {
             }
         }
 
-        let static_eval = if tt_hit && tt_entry.static_eval != -MATE_SCORE {
+        let static_eval = if in_check {
+            -MATE_SCORE
+        } else if tt_hit && tt_entry.static_eval != -MATE_SCORE {
             tt_entry.static_eval
         } else {
             self.static_eval(position, ply)
         };
 
-        let mut best_value = static_eval;
-        if best_value >= beta {
-            return best_value;
-        }
-        if best_value > *alpha {
-            *alpha = best_value;
+        // no stand pat in check
+        let mut best_value = if in_check {
+            -MATE_SCORE + ply as i32
+        } else {
+            static_eval
+        };
+
+        if !in_check {
+            if best_value >= beta {
+                return best_value;
+            }
+            if best_value > *alpha {
+                *alpha = best_value;
+            }
         }
 
-        let mut captures = position.capture_moves();
-        self.sort_captures(&mut captures);
+        // todo: replace this with the move picker later on
+        let mut moves = if in_check {
+            position.legal_moves()
+        } else {
+            position.capture_moves()
+        };
+        self.sort_captures(&mut moves);
 
         let mut best_move = None;
 
-        for capture in captures {
-            // SEE Pruning
-            if !super::see::see(position, &capture, 0) {
+        for mov in moves {
+            // SEE pruning, never on evasions
+            if !in_check && !super::see::see(position, &mov, 0) {
                 continue;
             }
 
             let mut child_position = position.clone();
 
             let (src, dst) = self.accumulators.split_at_mut(ply + 1);
-            network::apply_move(&src[ply], &mut dst[0], &capture, child_position.turn());
+            network::apply_move(&src[ply], &mut dst[0], &mov, position.turn());
 
-            child_position.play_unchecked(capture);
-            let child_hash = update_hash(position, &child_position, hash, capture);
+            child_position.play_unchecked(mov);
+            let child_hash = update_hash(position, &child_position, hash, mov);
             self.stack[ply + 1].hash = child_hash;
             transposition_table::prefetch(child_hash);
 
@@ -890,7 +902,7 @@ impl Negamax {
 
             if score > best_value {
                 best_value = score;
-                best_move = Some(capture);
+                best_move = Some(mov);
             }
 
             if score > *alpha {
