@@ -2,7 +2,7 @@ use arrayvec::ArrayVec;
 use shakmaty::{Chess, Color, Move, MoveList, Position, Role};
 
 use crate::search::MAX_PSUEDO_MOVES;
-use crate::search::eval::MVV_LVA;
+use crate::search::eval::PIECE_VALUES_MIDDLEGAME;
 use crate::search::negamax::Negamax;
 use crate::search::see::see;
 
@@ -81,9 +81,11 @@ impl<'a> MovePicker<'a> {
                             continue;
                         }
 
-                        let mut score = m.capture().map_or(0, |victim| {
-                            MVV_LVA[victim as usize - 1][m.role() as usize - 1]
-                        });
+                        let victim_value = m
+                            .capture()
+                            .map_or(0, |v| PIECE_VALUES_MIDDLEGAME[v as usize - 1]);
+
+                        let mut score = 16 * victim_value + search.capture_history_score(&m);
 
                         if m.promotion() == Some(Role::Queen) {
                             score += QUEEN_PROMOTION_BONUS;
