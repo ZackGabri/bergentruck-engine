@@ -143,7 +143,7 @@ impl Negamax {
         mut depth: usize,
         ply: usize,
         mut alpha: i32,
-        beta: i32,
+        mut beta: i32,
         pv: &mut PVariation,
         pv_node: bool,
         cut_node: bool,
@@ -182,6 +182,15 @@ impl Negamax {
             || halfmoves >= 100
         {
             return 0;
+        }
+
+        // Mate distance pruning
+        // worst case: we're mated right here
+        alpha = alpha.max(-MATE_SCORE + ply as i32);
+        // best case: we mate on the next ply
+        beta = beta.min(MATE_SCORE - ply as i32 - 1);
+        if alpha >= beta {
+            return alpha;
         }
 
         // push current position hash before exploring children
