@@ -242,7 +242,7 @@ impl Negamax {
             }
 
             // reverse futility pruning
-            if depth <= 4 {
+            if depth <= 4 && !pv_node {
                 let margin = if improving { 50 * depth } else { 80 * depth };
                 if static_eval >= beta + margin as i32 {
                     return static_eval;
@@ -250,7 +250,7 @@ impl Negamax {
             }
 
             // null move pruning
-            if depth >= 3 {
+            if depth >= 3 && !pv_node {
                 // Make sure it's not king and pawn endgame
                 let board = position.board();
                 let non_pawns = (board.by_color(turn) & (!board.pawns())) & (!board.kings());
