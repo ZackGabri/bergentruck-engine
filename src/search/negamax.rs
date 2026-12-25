@@ -1,3 +1,4 @@
+use core::f32;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
@@ -609,6 +610,7 @@ impl Negamax {
                     } else {
                         r += 0.5;
                     }
+                    r -= 0.5 * f32::from(pv_node); // reduce more on pv-nodes
                     r += f32::from(cut_node); // reduce more on cut-nodes
 
                     lmr_reduction = r.round() as usize;
