@@ -205,7 +205,7 @@ impl Negamax {
 
         pv.length = 0; // ensure fresh pv
         // tt probing and cutoffs
-        if tt_entry.depth >= depth && tt_hit {
+        if tt_entry.depth >= depth && tt_hit && !pv_node {
             match tt_entry.bound {
                 TTBound::Exact => {
                     pv.line[pv.length] = tt_entry.best_move;
