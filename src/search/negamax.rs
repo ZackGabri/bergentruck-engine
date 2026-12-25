@@ -65,7 +65,7 @@ fn get_lmr_table() -> &'static [[[f32; MAX_PSUEDO_MOVES]; MAX_PLY]; 2] {
             let mut move_num = 1;
             while move_num < MAX_PSUEDO_MOVES {
                 let base = 0.50 + (depth as f32).ln() * (move_num as f32).ln() / 3.00;
-                table[0][depth][move_num] = (base - 2.0f32).max(0.0f32); // captures
+                table[0][depth][move_num] = (base - 1.0f32).max(0.0f32); // captures
                 table[1][depth][move_num] = base; // quiets
 
                 move_num += 1;
@@ -599,10 +599,7 @@ impl Negamax {
             // If we are in a non-PV node, OR we are in a PV-node examining moves after the 1st legal move
             else {
                 // Late move reductions (LMR)
-                let lmr_conditions = !in_check
-                    && depth >= 3
-                    && move_index >= 3
-                    && !self.killer_move_table[ply].contains_move(mov);
+                let lmr_conditions = !in_check && depth >= 3 && move_index >= 3;
 
                 let mut lmr_reduction = 0;
                 if lmr_conditions {
