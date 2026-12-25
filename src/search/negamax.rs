@@ -7,6 +7,7 @@ use shakmaty::{Chess, Move, MoveList, Position};
 use crate::nn::network;
 use crate::search::correction::CorrectionHistory;
 use crate::search::movepicker::MovePicker;
+use crate::search::pv::PVTable;
 use crate::search::repetition::RepetitionTable;
 use crate::search::{MATE_SCORE, MATE_THRESHOLD, MAX_PLY, MAX_PSUEDO_MOVES};
 use crate::transposition_table::{self, TTBound, TTEntry, TTHash};
@@ -14,44 +15,6 @@ use crate::transposition_table::{self, TTBound, TTEntry, TTHash};
 const MAX_HISTORY: i32 = 16_384;
 const CONT_HISTORY_PLIES: [usize; 2] = [1, 2];
 const CONT_HISTORY_SIZE: usize = CONT_HISTORY_PLIES.len();
-
-pub struct PVariation {
-    pub length: usize,
-    pub line: [Option<Move>; MAX_PLY],
-}
-
-impl Default for PVariation {
-    fn default() -> Self {
-        Self {
-            length: 0,
-            line: [None; MAX_PLY],
-        }
-    }
-}
-
-impl std::fmt::Display for PVariation {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let mut output = String::new();
-        let mode = if crate::engine_options().get_bool("UCI_Chess960") {
-            shakmaty::CastlingMode::Chess960
-        } else {
-            shakmaty::CastlingMode::Standard
-        };
-
-        for i in 0..self.length {
-            if let Some(m) = self.line[i] {
-                output += &m.to_uci(mode).to_string();
-
-                // add spaces between unless it's last move
-                if i != self.length - 1 {
-                    output += " ";
-                }
-            }
-        }
-
-        write!(f, "{output}")
-    }
-}
 
 // Late Move Reductions table
 // 3D LMR table: [is_quiet][depth][move_num]
@@ -111,6 +74,7 @@ pub struct Negamax {
     stack: [MoveStackEntry; MAX_PLY],
     accumulators: Box<[[network::Accumulator; 2]; MAX_PLY]>,
 
+    pub pv_table: PVTable,
     pub max_hard_nodes: Option<u64>, // maximum number of nodes to search
     pub hard_deadline: Option<minstant::Instant>, // deadline for the search to stop at
     pub stop: Arc<AtomicBool>,
@@ -129,6 +93,7 @@ impl Negamax {
             stack: [MoveStackEntry::default(); MAX_PLY],
             accumulators: Box::new([[network::Accumulator::default(); 2]; MAX_PLY]),
 
+            pv_table: PVTable::new(),
             max_hard_nodes: None,
             hard_deadline: None,
             stop: Arc::default(),
@@ -144,7 +109,6 @@ impl Negamax {
         ply: usize,
         mut alpha: i32,
         mut beta: i32,
-        pv: &mut PVariation,
         pv_node: bool,
         cut_node: bool,
     ) -> i32 {
@@ -156,6 +120,7 @@ impl Negamax {
         let in_check = position.is_check();
         let is_root = ply == 0;
         let excluded = self.stack[ply].excluded;
+        self.pv_table.clear(ply); // ensure fresh pv
 
         if depth == 0 {
             return self.quiescence(position, &mut alpha, beta, ply, pv_node);
@@ -203,26 +168,22 @@ impl Negamax {
             false
         };
 
-        pv.length = 0; // ensure fresh pv
         // tt probing and cutoffs
         if tt_entry.depth >= depth && tt_hit {
             match tt_entry.bound {
                 TTBound::Exact => {
-                    pv.line[pv.length] = tt_entry.best_move;
-                    pv.length += 1;
+                    self.pv_table.set_move(ply, tt_entry.best_move);
                     return tt_entry.score;
                 }
                 TTBound::Lower => {
                     if tt_entry.score >= beta {
-                        pv.line[pv.length] = tt_entry.best_move;
-                        pv.length += 1;
+                        self.pv_table.set_move(ply, tt_entry.best_move);
                         return tt_entry.score;
                     }
                 }
                 TTBound::Upper => {
                     if tt_entry.score < alpha {
-                        pv.line[pv.length] = tt_entry.best_move;
-                        pv.length += 1;
+                        self.pv_table.set_move(ply, tt_entry.best_move);
                         return tt_entry.score;
                     }
                 }
@@ -311,7 +272,6 @@ impl Negamax {
                         ply + 1,
                         -beta,
                         -beta + 1,
-                        pv,
                         false,
                         false,
                     );
@@ -387,7 +347,6 @@ impl Negamax {
                         ply + 1,
                         -probcut_margin,
                         -probcut_margin + 1,
-                        pv,
                         false,
                         !cut_node,
                     );
@@ -430,7 +389,6 @@ impl Negamax {
         }
 
         let mut best_move = None;
-        let mut child_pv = PVariation::default();
         let mut quiets_tried: ArrayVec<Move, MAX_PSUEDO_MOVES> = ArrayVec::new();
 
         for move_index in 0.. {
@@ -532,7 +490,6 @@ impl Negamax {
             {
                 extension = 0;
 
-                let mut singular_pv = PVariation::default();
                 let sbeta = (tt_entry.score - depth as i32).max(-MATE_SCORE);
 
                 self.stack[ply].excluded = Some(tt_move);
@@ -542,11 +499,11 @@ impl Negamax {
                     ply,
                     sbeta - 1,
                     sbeta,
-                    &mut singular_pv,
                     false,
                     cut_node,
                 );
                 self.stack[ply].excluded = None;
+                self.pv_table.clear(ply);
 
                 if score < sbeta {
                     // Singular due to no cut-offs produced
@@ -577,7 +534,6 @@ impl Negamax {
             network::apply_move(&src[ply], &mut dst[0], &mov, turn);
 
             let mut score;
-            child_pv.length = 0;
 
             /*
                Principal variation search (PVS)
@@ -591,7 +547,6 @@ impl Negamax {
                     ply + 1,
                     -beta,
                     -alpha,
-                    &mut child_pv,
                     pv_node,
                     !pv_node && !cut_node,
                 );
@@ -621,7 +576,6 @@ impl Negamax {
                     ply + 1,
                     -alpha - 1,
                     -alpha,
-                    &mut child_pv,
                     false,
                     true,
                 );
@@ -634,7 +588,6 @@ impl Negamax {
                         ply + 1,
                         -alpha - 1,
                         -alpha,
-                        &mut child_pv,
                         false,
                         !cut_node,
                     );
@@ -648,7 +601,6 @@ impl Negamax {
                         ply + 1,
                         -beta,
                         -alpha,
-                        &mut child_pv,
                         pv_node,
                         false,
                     );
@@ -660,10 +612,7 @@ impl Negamax {
                 best_move = Some(mov);
 
                 if score > alpha {
-                    pv.length = 1 + child_pv.length;
-                    pv.line[0] = Some(mov);
-                    pv.line[1..pv.length + 1].copy_from_slice(&child_pv.line[0..pv.length]);
-
+                    self.pv_table.update(ply, mov);
                     alpha = score;
                 }
             }

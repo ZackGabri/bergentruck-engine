@@ -1,4 +1,4 @@
-use crate::{search::negamax::PVariation, transposition_table};
+use crate::transposition_table;
 use negamax::Negamax;
 use repetition::RepetitionTable;
 
@@ -12,6 +12,7 @@ pub mod eval;
 pub mod genfens;
 pub mod movepicker;
 pub mod negamax;
+pub mod pv;
 pub mod repetition;
 pub mod see;
 pub mod threads;
@@ -33,16 +34,11 @@ pub const MAX_PSUEDO_MOVES: usize = 280;
 pub const DEFAULT_ASPIRATION_WINDOW: i32 = 36;
 
 // Helper function to print search info
-fn print_info(
-    depth: usize,
-    best_score: i32,
-    duration: Duration,
-    negamax: &Negamax,
-    pv: &PVariation,
-) {
+fn print_info(depth: usize, best_score: i32, duration: Duration, negamax: &Negamax) {
     let Negamax {
         node_count,
         seldepth,
+        pv_table,
         ..
     } = negamax;
 
@@ -63,7 +59,7 @@ fn print_info(
     };
 
     println!(
-        "info depth {depth} seldepth {seldepth} score {score_string} nodes {node_count} nps {nps} hashfull {hashfull} time {time_ms} pv {pv}"
+        "info depth {depth} seldepth {seldepth} score {score_string} nodes {node_count} nps {nps} hashfull {hashfull} time {time_ms} pv {pv_table}"
     );
 }
 
@@ -134,7 +130,8 @@ pub fn search(
     let mut depth = 1;
     let mut completed_score = None;
 
-    let mut pv = PVariation::default();
+    let mut best_move = None;
+
     while depth <= max_depth {
         let mut search_progress = if is_node_search {
             negamax.node_count
@@ -147,13 +144,11 @@ pub fn search(
             break;
         }
 
-        let mut iter_pv = PVariation::default(); // don't reuse pv from previous iteration, since it 
-        // may be invalid if the search fails
-        let score = negamax.negamax(position, depth, 0, alpha, beta, &mut iter_pv, true, false);
+        let score = negamax.negamax(position, depth, 0, alpha, beta, true, false);
 
         if negamax.has_reached_limit() {
             if depth == 1 {
-                pv = iter_pv;
+                best_move = negamax.pv_table.best_move();
             }
             break;
         }
@@ -170,8 +165,8 @@ pub fn search(
             }
             if score >= beta {
                 // fail high still has vaild best move but rest of pv is invalid
-                iter_pv.length = 1;
-                pv = iter_pv;
+                negamax.pv_table.truncate_root();
+                best_move = negamax.pv_table.best_move().or(best_move);
 
                 beta = std::cmp::min(MATE_SCORE, beta + delta);
                 delta += delta / 2;
@@ -180,7 +175,7 @@ pub fn search(
                 // print info after updating pv so it doesn't mismatch the output bestmove if we're cut off before finishing
                 if !bench {
                     let duration = start.elapsed();
-                    print_info(depth, score, duration, &negamax, &pv);
+                    print_info(depth, score, duration, &negamax);
                 }
 
                 continue;
@@ -193,11 +188,11 @@ pub fn search(
         }
 
         completed_score = Some(score);
-        pv = iter_pv; // search passes, so we can update the pv
+        best_move = negamax.pv_table.best_move().or(best_move);
 
         if !bench {
             let duration = start.elapsed();
-            print_info(depth, score, duration, &negamax, &pv);
+            print_info(depth, score, duration, &negamax);
         }
 
         search_progress = if is_node_search {
@@ -215,14 +210,13 @@ pub fn search(
     }
 
     // if negamax failed for whatever reason, then just play the first move in the position
-    if pv.line[0].is_none() {
-        pv.line[0] = position.legal_moves().first().copied();
-        // just print invalid pv so engines can warn or smth
+    if best_move.is_none() {
+        best_move = position.legal_moves().first().copied();
         println!("info depth 0 score cp 0 nodes 0 nps 0 hashfull -1 time -1 pv e2e2 e2e1 e1e2");
     }
 
     (
-        pv.line[0],
+        best_move,
         negamax.node_count,
         completed_score.unwrap_or_default(),
     )
