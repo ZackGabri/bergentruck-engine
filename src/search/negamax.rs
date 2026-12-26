@@ -226,12 +226,12 @@ impl Negamax {
         let turn = position.turn();
 
         // whole node pruning
-        if !in_check && !is_root && excluded.is_none() {
+        if !pv_node && !in_check && !is_root && excluded.is_none() {
             // it's fine to unwrap directly because static eval is always set for non-check nodes
             let static_eval = unsafe { static_eval.unwrap_unchecked() };
 
             // razoring
-            if depth <= 7 && !pv_node {
+            if depth <= 7 {
                 let margin = 322 * (depth as i32);
                 if static_eval + margin < alpha {
                     let razor_score = self.quiescence(position, &mut alpha, beta, ply, false);
@@ -242,7 +242,7 @@ impl Negamax {
             }
 
             // reverse futility pruning
-            if depth <= 4 && !pv_node {
+            if depth <= 4 {
                 let margin = if improving { 50 * depth } else { 80 * depth };
                 if static_eval >= beta + margin as i32 {
                     return static_eval;
@@ -250,7 +250,7 @@ impl Negamax {
             }
 
             // null move pruning
-            if depth >= 3 && !pv_node {
+            if depth >= 3 {
                 // Make sure it's not king and pawn endgame
                 let board = position.board();
                 let non_pawns = (board.by_color(turn) & (!board.pawns())) & (!board.kings());
