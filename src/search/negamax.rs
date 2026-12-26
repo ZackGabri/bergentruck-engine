@@ -559,13 +559,9 @@ impl Negamax {
                 let mut lmr_reduction = 0;
                 if lmr_conditions {
                     let mut r = get_lmr_table()[1][depth][move_index];
-                    if improving {
-                        r -= 0.5;
-                    } else {
-                        r += 0.5;
-                    }
 
-                    r -= f32::from(pv_node);
+                    r += if improving { -0.5 } else { 0.5 }; // reduce less when improving
+                    r += if pv_node { -0.5 } else { 0.5 }; // reduce less on pv-nodes
                     r += f32::from(cut_node); // reduce more on cut-nodes
 
                     lmr_reduction = r.round() as usize;
