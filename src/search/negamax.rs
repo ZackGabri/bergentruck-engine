@@ -554,8 +554,7 @@ impl Negamax {
             // If we are in a non-PV node, OR we are in a PV-node examining moves after the 1st legal move
             else {
                 // Late move reductions (LMR)
-                let lmr_conditions =
-                    !in_check && depth >= 3 && move_index >= 3 && is_quiet && !pv_node;
+                let lmr_conditions = !in_check && depth >= 3 && move_index >= 3 && is_quiet;
 
                 let mut lmr_reduction = 0;
                 if lmr_conditions {
@@ -565,6 +564,8 @@ impl Negamax {
                     } else {
                         r += 0.5;
                     }
+
+                    r -= f32::from(pv_node);
                     r += f32::from(cut_node); // reduce more on cut-nodes
 
                     lmr_reduction = r.round() as usize;
