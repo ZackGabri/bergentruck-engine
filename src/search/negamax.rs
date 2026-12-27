@@ -574,9 +574,7 @@ impl Negamax {
                     // Reduce more if we are..
                     r += f32::from(cut_node); // in a cut-node
                     // tt move is a capture
-                    if let Some(m) = tt_move {
-                        r += 0.5 * f32::from(m.is_capture());
-                    }
+                    r += 1.0 * f32::from(tt_move.is_some_and(|m| m.is_capture()));
 
                     lmr_reduction = r.round() as i32;
                 }
