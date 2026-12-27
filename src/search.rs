@@ -131,6 +131,8 @@ pub fn search(
     let mut completed_score = None;
 
     let mut best_move = None;
+    let mut last_reported_move = None;
+    let mut last_fail_high = None; // (depth, score)
 
     while depth <= max_depth {
         let mut search_progress = if is_node_search {
@@ -164,19 +166,13 @@ pub fn search(
                 continue;
             }
             if score >= beta {
-                // fail high still has vaild best move but rest of pv is invalid
-                negamax.pv_table.truncate_root();
+                // fail high still has vaild best move
                 best_move = negamax.pv_table.best_move().or(best_move);
+                last_fail_high = Some((depth, score));
 
                 beta = std::cmp::min(MATE_SCORE, beta + delta);
                 delta += delta / 2;
                 FAIL_HIGHS.fetch_add(1, Ordering::Relaxed);
-
-                // print info after updating pv so it doesn't mismatch the output bestmove if we're cut off before finishing
-                if !bench {
-                    let duration = start.elapsed();
-                    print_info(depth, score, duration, &negamax);
-                }
 
                 continue;
             }
@@ -191,8 +187,8 @@ pub fn search(
         best_move = negamax.pv_table.best_move().or(best_move);
 
         if !bench {
-            let duration = start.elapsed();
-            print_info(depth, score, duration, &negamax);
+            print_info(depth, score, start.elapsed(), &negamax);
+            last_reported_move = best_move;
         }
 
         search_progress = if is_node_search {
@@ -213,6 +209,15 @@ pub fn search(
     if best_move.is_none() {
         best_move = position.legal_moves().first().copied();
         println!("info depth 0 score cp 0 nodes 0 nps 0 hashfull -1 time -1 pv e2e2 e2e1 e1e2");
+    }
+
+    // fix best move mismatch that could happen from fail highs
+    if !bench
+        && best_move != last_reported_move
+        && let Some((depth, score)) = last_fail_high
+    {
+        negamax.pv_table.set_move(0, best_move);
+        print_info(depth, score, start.elapsed(), &negamax);
     }
 
     (

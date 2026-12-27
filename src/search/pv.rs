@@ -51,11 +51,6 @@ impl PVTable {
             None
         }
     }
-
-    // Keep only the root move (after a fail high)
-    pub fn truncate_root(&mut self) {
-        self.lengths[0] = self.lengths[0].min(1);
-    }
 }
 
 impl Default for PVTable {
