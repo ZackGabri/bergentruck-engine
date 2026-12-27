@@ -11,12 +11,13 @@ Bergentruck currently supports standard chess, Chess960 / Fischer random chess (
 
 |  Version  | CCRL 2+1 (Est.) | COPE Bullet | COPE Rapid | COPE DFRC Rapid |
 | :-------: | :-------------: | :---------: | :--------: | :-------------: |
+|v0.5 (dev) |      ~3457      |      -      |     -      |        -        |
 |   v0.4    |      ~3403      | 3264 +/- 11 | 3347 +/- 13|     ~3221       |
 |   v0.3    |      ~3259      | 3126 +/- 8  | 3236 +/- 15|   3007 +/- 53   |
 |   v0.2    |      ~2434      |      -      |     -      |        -        |
 |   v0.1    |      ~1879      |      -      |     -      |        -        |
 
-- CCRL 2+1 are based on STC progtests against various versions of Stash.
+- CCRL 2+1 are based on STC progtests against various versions of Stash, or Midnight.
 - COPE chess link: https://cope-chess.live/
 Note that COPE ratings are subject to fluctuate. They merely reflect what the ratings are at the time they were updated.
 
@@ -27,6 +28,7 @@ Bergentruck uses [shakmaty crate](https://crates.io/crates/Shakmaty) for board r
 ### Search
 - Iterative deepening
 - Negamax with Alpha-beta Pruning (fail-soft)
+    - Mate distance pruning
     - General heuristics: Improving
     - Whole node pruning
         - Razoring
@@ -69,7 +71,8 @@ Inference code is largely based on example code given in Bullet as well, with mi
 You will find a list of `.bin` networks under src/nn/networks/. Here is a table to illustrate the difference between the networks:
 |  Network Family  |  Notable Net* |     Architecture     | Engine Version |
 | :--------------: | :-----------: | :------------------: | :------------: |
-|       Roulx      |   Roulx III   | (768 -> 1024)x2 -> 1 |      v0.3      |
+|       Roulx      |   Roulx IVb   | (768 -> 1024)x2 -> 1 |      v0.5      |
+|       Roulx      |   Roulx III   | (768 -> 1024)x2 -> 1 |   v0.3, v0.4   |
 |       King       |     King I    | (768 ->  512)x2 -> 1 |        -       |
 |       Hathy      |    Hathy Ib   | (768 ->  256)x2 -> 1 |        -       |
 |      Rudinn      |   Rudinn III  | (768 ->  128)x2 -> 1 |        -       |
@@ -99,6 +102,7 @@ Bergentruck is a reference to Undertale / Deltarune, both games developed by Tob
 - etc. (not meant to be an exhaustive list)
 
 ## Changelogs
+v0.5 (dev): Add move picker. Simplify out killers. Add mate distance pruning. Tweak NMP, RFP, LMR.
 v0.4: Add history maluses, history pruning, 2-ply conthist, SE, probcut, pawn and non-pawn corrhist. Tweak NMP, LMR, IIR. <br>
 v0.3: Add improving heuristics and fix bugs. Add NNUE and iterated on nets. Add FRC / DFRC support (Chess960). <br>
 v0.2: Bugfixes and added more search enhancements up to IIR and soft time management. <br>
