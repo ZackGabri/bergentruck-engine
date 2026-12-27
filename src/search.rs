@@ -174,12 +174,6 @@ pub fn search(
                 delta += delta / 2;
                 FAIL_HIGHS.fetch_add(1, Ordering::Relaxed);
 
-                // print info after updating pv so it doesn't mismatch the output bestmove if we're cut off before finishing
-                if !bench {
-                    let duration = start.elapsed();
-                    print_info(depth, score, duration, &negamax);
-                }
-
                 continue;
             }
 
