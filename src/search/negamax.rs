@@ -568,13 +568,13 @@ impl Negamax {
                     // Reduce more if we are..
                     r += f32::from(cut_node); // in a cut-node
 
-                    lmr_reduction = r.round() as usize;
+                    lmr_reduction = r.round() as i32;
                 }
-
+                
                 // Perform zero-window search (ZWS) on non-PV nodes
                 score = -self.negamax(
                     &child_position,
-                    new_depth.saturating_sub(lmr_reduction + 1),
+                    (new_depth as i32 - lmr_reduction - 1).max(0) as usize,
                     ply + 1,
                     -alpha - 1,
                     -alpha,
