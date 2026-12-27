@@ -1,6 +1,6 @@
-use std::{cell::UnsafeCell, sync::OnceLock};
+use std::{cell::UnsafeCell, num::NonZeroU16, sync::OnceLock};
 
-use shakmaty::zobrist::Zobrist64;
+use shakmaty::{Chess, Move, Position, Role, Square, zobrist::Zobrist64};
 
 use crate::search::MATE_SCORE;
 
@@ -108,9 +108,9 @@ impl TTable {
 
         let no_existing_entry = prev_entry.hash.0 == 0;
         let is_hash_collision = prev_entry.hash != hash;
-        let is_older = self.is_older(prev_entry.generation);
-        let improves_bound = entry.bound == TTBound::Exact
-            && prev_entry.bound != TTBound::Exact
+        let is_older = self.is_older(prev_entry.generation());
+        let improves_bound = entry.bound() == TTBound::Exact
+            && prev_entry.bound() != TTBound::Exact
             && entry.depth >= prev_entry.depth;
 
         if no_existing_entry
@@ -125,7 +125,7 @@ impl TTable {
 
     #[inline(always)]
     pub fn inc_age(&mut self) {
-        self.generation = self.generation.wrapping_add(1);
+        self.generation = (self.generation + 1) & 0x3F;
     }
 
     #[inline(always)]
@@ -161,7 +161,7 @@ impl TTable {
             sampled += 1;
             let sample = &self.table[i];
 
-            if sample.hash.0 != 0 && sample.generation == self.generation {
+            if sample.hash.0 != 0 && sample.generation() == self.generation {
                 used += 1;
             }
         }
@@ -195,7 +195,7 @@ impl TTable {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TTBound {
-    Exact,
+    Exact = 0,
     Upper,
     Lower,
 }
@@ -203,12 +203,46 @@ pub enum TTBound {
 #[derive(Clone, Debug)]
 pub struct TTEntry {
     pub hash: TTHash,
-    pub bound: TTBound,
-    pub depth: usize,
-    pub score: i32,
-    pub static_eval: i32,
-    pub best_move: Option<shakmaty::Move>,
-    pub generation: u8,
+    pub depth: u8,
+    pub score: i16,
+    pub static_eval: i16,
+    pub best_move: Option<PackedMove>,
+    gen_bound: u8,
+}
+
+impl TTEntry {
+    pub fn new(
+        hash: TTHash,
+        bound: TTBound,
+        depth: usize,
+        score: i32,
+        static_eval: i32,
+        best_move: Option<shakmaty::Move>,
+        generation: u8,
+    ) -> Self {
+        Self {
+            hash,
+            best_move: best_move.and_then(PackedMove::pack),
+            score: score as i16,
+            static_eval: static_eval as i16,
+            depth: depth.min(u8::MAX as usize) as u8,
+            gen_bound: (generation << 2) | bound as u8,
+        }
+    }
+
+    #[inline(always)]
+    pub fn bound(&self) -> TTBound {
+        match self.gen_bound & 0b11 {
+            0 => TTBound::Exact,
+            1 => TTBound::Upper,
+            _ => TTBound::Lower,
+        }
+    }
+
+    #[inline(always)]
+    pub fn generation(&self) -> u8 {
+        self.gen_bound >> 2
+    }
 }
 
 impl Default for TTEntry {
@@ -216,11 +250,61 @@ impl Default for TTEntry {
         Self {
             hash: Default::default(),
             depth: Default::default(),
-            bound: TTBound::Exact,
             best_move: None,
-            score: -MATE_SCORE,
-            static_eval: -MATE_SCORE,
-            generation: 0,
+            score: -MATE_SCORE as i16,
+            static_eval: -MATE_SCORE as i16,
+            gen_bound: 0,
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PackedMove(NonZeroU16);
+
+impl PackedMove {
+    /// from (6 bits) | to (6 bits) | promotion (3 bits)
+    #[inline]
+    pub fn pack(m: Move) -> Option<Self> {
+        let from = m.from()? as u16; // None only for Put
+        let to = m.to() as u16; // rook square when castling
+        let promotion = m.promotion().map_or(0, |r| r as u16);
+        NonZeroU16::new(from | (to << 6) | (promotion << 12)).map(Self)
+    }
+
+    #[inline]
+    pub fn unpack(self, pos: &Chess) -> Option<Move> {
+        let bits = self.0.get();
+        let from = Square::new((bits & 0x3F) as u32);
+        let to = Square::new(((bits >> 6) & 0x3F) as u32);
+        let promotion = match bits >> 12 {
+            2 => Some(Role::Knight),
+            3 => Some(Role::Bishop),
+            4 => Some(Role::Rook),
+            5 => Some(Role::Queen),
+            _ => None,
+        };
+
+        let board = pos.board();
+        let role = board.role_at(from)?;
+        let capture = board.role_at(to);
+
+        let m = if role == Role::King && board.color_at(to) == Some(pos.turn()) {
+            Move::Castle {
+                king: from,
+                rook: to,
+            }
+        } else if role == Role::Pawn && from.file() != to.file() && capture.is_none() {
+            Move::EnPassant { from, to }
+        } else {
+            Move::Normal {
+                role,
+                from,
+                capture,
+                to,
+                promotion,
+            }
+        };
+
+        Some(m)
     }
 }

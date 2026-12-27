@@ -167,24 +167,33 @@ impl Negamax {
         } else {
             false
         };
+        let tt_depth = tt_entry.depth as usize;
+        let tt_score = tt_entry.score as i32;
+        let tt_seval = tt_entry.static_eval as i32;
+        let tt_bound = tt_entry.bound();
+        let tt_move = if tt_hit {
+            tt_entry.best_move.and_then(|m| m.unpack(position))
+        } else {
+            None
+        };
 
         // tt probing and cutoffs
-        if tt_entry.depth >= depth && tt_hit {
-            match tt_entry.bound {
+        if tt_depth >= depth && tt_hit {
+            match tt_bound {
                 TTBound::Exact => {
-                    self.pv_table.set_move(ply, tt_entry.best_move);
-                    return tt_entry.score;
+                    self.pv_table.set_move(ply, tt_move);
+                    return tt_score;
                 }
                 TTBound::Lower => {
-                    if tt_entry.score >= beta {
-                        self.pv_table.set_move(ply, tt_entry.best_move);
-                        return tt_entry.score;
+                    if tt_score >= beta {
+                        self.pv_table.set_move(ply, tt_move);
+                        return tt_score;
                     }
                 }
                 TTBound::Upper => {
-                    if tt_entry.score < alpha {
-                        self.pv_table.set_move(ply, tt_entry.best_move);
-                        return tt_entry.score;
+                    if tt_score < alpha {
+                        self.pv_table.set_move(ply, tt_move);
+                        return tt_score;
                     }
                 }
             }
@@ -196,8 +205,8 @@ impl Negamax {
             (None, None)
         } else {
             // TT stores the raw  eval
-            let raw = if tt_entry.hash == hash && tt_entry.static_eval != -MATE_SCORE {
-                tt_entry.static_eval
+            let raw = if tt_entry.hash == hash && tt_seval != -MATE_SCORE {
+                tt_seval
             } else {
                 self.static_eval(position, ply)
             };
@@ -287,11 +296,7 @@ impl Negamax {
         // Internal iterative reductions (IIR)
         // If the position has not been searched yet (i.e. no hash move), we try searching with reduced
         // depth to record a move that we can later re-use.
-        if (pv_node || cut_node)
-            && depth >= 6
-            && !in_check
-            && (!tt_hit || tt_entry.depth <= depth - 5)
-        {
+        if (pv_node || cut_node) && depth >= 6 && !in_check && (!tt_hit || tt_depth <= depth - 5) {
             depth -= 1;
         }
 
@@ -307,7 +312,7 @@ impl Negamax {
             && !in_check
             && excluded.is_none()
             && beta.abs() < MATE_THRESHOLD
-            && (!tt_hit || tt_entry.score > probcut_margin || tt_entry.depth < depth - 3)
+            && (!tt_hit || tt_score > probcut_margin || tt_depth < depth - 3)
         {
             let mut captures = position.capture_moves();
             self.sort_captures(&mut captures);
@@ -353,18 +358,18 @@ impl Negamax {
                 }
 
                 // Store an entry if we don't have a better one already
-                if score >= probcut_margin && (!tt_hit || tt_entry.depth < depth - 3) {
+                if score >= probcut_margin && (!tt_hit || tt_depth < depth - 3) {
                     transposition_table::put(
                         hash,
-                        TTEntry {
+                        TTEntry::new(
                             hash,
+                            TTBound::Lower,
                             depth,
-                            bound: TTBound::Lower,
-                            best_move: Some(capture),
-                            static_eval: raw_eval.unwrap(), // raw, not corrected
                             score,
-                            generation: transposition_table::get_age(),
-                        },
+                            static_eval,
+                            Some(capture),
+                            transposition_table::get_age(),
+                        ),
                     );
                 }
 
@@ -377,7 +382,7 @@ impl Negamax {
 
         let mut max = -MATE_SCORE;
 
-        let mut move_picker = MovePicker::new(position, tt_entry.best_move, ply);
+        let mut move_picker = MovePicker::new(position, tt_move, ply);
         if move_picker.is_empty() {
             if in_check {
                 // checkmate
@@ -481,18 +486,17 @@ impl Negamax {
 
             // Singular extensions
             if tt_hit
-                && let Some(tt_move) = tt_entry.best_move
                 && !is_root
                 && depth >= 8
-                && mov == tt_move
-                && tt_entry.depth >= depth - 3
-                && tt_entry.bound == TTBound::Lower
+                && Some(mov) == tt_move
+                && tt_depth >= depth - 3
+                && tt_bound == TTBound::Lower
             {
                 extension = 0;
 
-                let sbeta = (tt_entry.score - depth as i32).max(-MATE_SCORE);
+                let sbeta = (tt_score - depth as i32).max(-MATE_SCORE);
 
-                self.stack[ply].excluded = Some(tt_move);
+                self.stack[ply].excluded = tt_move;
                 let score = self.negamax(
                     position,
                     (depth - 1) / 2,
@@ -564,13 +568,13 @@ impl Negamax {
                     r += -1.5 * f32::from(in_check); // in check
                     r += if improving { -0.5 } else { 0.5 }; // improving
                     r += if pv_node { -0.5 } else { 0.5 }; // in a pv-node
-                    
+
                     // Reduce more if we are..
                     r += f32::from(cut_node); // in a cut-node
 
                     lmr_reduction = r.round() as i32;
                 }
-                
+
                 // Perform zero-window search (ZWS) on non-PV nodes
                 score = -self.negamax(
                     &child_position,
@@ -663,15 +667,15 @@ impl Negamax {
 
             transposition_table::put(
                 hash,
-                TTEntry {
+                TTEntry::new(
                     hash,
-                    depth,
                     bound,
+                    depth,
+                    max.clamp(-MATE_SCORE, MATE_SCORE),
+                    raw_eval.unwrap_or(-MATE_SCORE),
                     best_move,
-                    static_eval: raw_eval.unwrap_or(-MATE_SCORE), // raw
-                    score: max,
-                    generation: transposition_table::get_age(),
-                },
+                    transposition_table::get_age(),
+                ),
             );
         }
 
@@ -797,20 +801,22 @@ impl Negamax {
         let hash = self.stack[ply].hash;
         let tt_entry = transposition_table::get(hash);
         let tt_hit = tt_entry.hash == hash;
+        let tt_score = tt_entry.score as i32;
+        let tt_seval = tt_entry.static_eval as i32;
 
-        if tt_hit && !pv_node && tt_entry.score.abs() < MATE_THRESHOLD {
-            match tt_entry.bound {
-                TTBound::Exact => return tt_entry.score,
-                TTBound::Lower if tt_entry.score >= beta => return tt_entry.score,
-                TTBound::Upper if tt_entry.score <= *alpha => return tt_entry.score,
+        if tt_hit && !pv_node && tt_score.abs() < MATE_THRESHOLD {
+            match tt_entry.bound() {
+                TTBound::Exact => return tt_score,
+                TTBound::Lower if tt_score >= beta => return tt_score,
+                TTBound::Upper if tt_score <= *alpha => return tt_score,
                 _ => {}
             }
         }
 
         let static_eval = if in_check {
             -MATE_SCORE
-        } else if tt_hit && tt_entry.static_eval != -MATE_SCORE {
-            tt_entry.static_eval
+        } else if tt_hit && tt_seval != -MATE_SCORE {
+            tt_seval
         } else {
             self.static_eval(position, ply)
         };
@@ -885,15 +891,15 @@ impl Negamax {
 
         transposition_table::put(
             hash,
-            TTEntry {
+            TTEntry::new(
                 hash,
-                depth: 0,
                 bound,
+                0,
+                best_value.clamp(-MATE_SCORE, MATE_SCORE),
+                static_eval.clamp(-MATE_SCORE, MATE_SCORE),
                 best_move,
-                static_eval,
-                score: best_value,
-                generation: transposition_table::get_age(),
-            },
+                transposition_table::get_age(),
+            ),
         );
 
         best_value
