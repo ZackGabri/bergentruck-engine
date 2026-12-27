@@ -480,11 +480,12 @@ impl Negamax {
             let mut extension = in_check as i32;
 
             // Singular extensions
+            let tt_move = tt_entry.best_move;
             if tt_hit
-                && let Some(tt_move) = tt_entry.best_move
+                && let Some(hash_move) = tt_move
                 && !is_root
                 && depth >= 8
-                && mov == tt_move
+                && mov == hash_move
                 && tt_entry.depth >= depth - 3
                 && tt_entry.bound == TTBound::Lower
             {
@@ -492,7 +493,7 @@ impl Negamax {
 
                 let sbeta = (tt_entry.score - depth as i32).max(-MATE_SCORE);
 
-                self.stack[ply].excluded = Some(tt_move);
+                self.stack[ply].excluded = Some(hash_move);
                 let score = self.negamax(
                     position,
                     (depth - 1) / 2,
@@ -567,6 +568,10 @@ impl Negamax {
                     
                     // Reduce more if we are..
                     r += f32::from(cut_node); // in a cut-node
+                    // tt move is a capture
+                    if let Some(m) = tt_move {
+                        r += if m.is_capture() { 0.5 } else { -0.5 };
+                    }
 
                     lmr_reduction = r.round() as i32;
                 }
