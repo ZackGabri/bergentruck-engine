@@ -134,6 +134,10 @@ pub fn search(
     let mut last_reported_move = None;
     let mut last_fail_high = None; // (depth, score)
 
+    let mut stability = 0u32;
+    let mut previous_best = None;
+    let mut scaled_limit = search_limit;
+
     while depth <= max_depth {
         let mut search_progress = if is_node_search {
             negamax.node_count
@@ -142,7 +146,7 @@ pub fn search(
         };
 
         // Check soft / hard limits
-        if (search_progress >= search_limit || negamax.has_reached_limit()) && depth > 1 {
+        if (search_progress >= scaled_limit || negamax.has_reached_limit()) && depth > 1 {
             break;
         }
 
@@ -153,6 +157,19 @@ pub fn search(
                 best_move = negamax.pv_table.best_move();
             }
             break;
+        }
+
+        // best move stability
+        let current_best = negamax.pv_table.best_move().or(best_move);
+        if current_best == previous_best {
+            stability += 1;
+        } else {
+            stability = 0;
+            previous_best = current_best;
+        }
+
+        if !is_node_search {
+            scaled_limit = (search_limit as f64 * stability_scale(stability)) as u64;
         }
 
         // Aspiration windows
@@ -198,7 +215,7 @@ pub fn search(
         };
 
         // Check soft / hard limits
-        if (search_progress >= search_limit || negamax.has_reached_limit()) && depth > 1 {
+        if (search_progress >= scaled_limit || negamax.has_reached_limit()) && depth > 1 {
             break;
         }
 
@@ -225,6 +242,10 @@ pub fn search(
         negamax.node_count,
         completed_score.unwrap_or_default(),
     )
+}
+
+fn stability_scale(stability: u32) -> f64 {
+    (2.007 - 0.070 * f64::from(stability)).max(0.862)
 }
 
 #[derive(Default, Debug)]
