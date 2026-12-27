@@ -33,6 +33,8 @@ pub const MAX_PLY: usize = 128;
 pub const MAX_PSUEDO_MOVES: usize = 280;
 pub const DEFAULT_ASPIRATION_WINDOW: i32 = 36;
 
+const BEST_MOVE_SCALE: [f64; 5] = [2.3813, 1.3625, 1.0956, 0.8939, 0.7205];
+
 // Helper function to print search info
 fn print_info(depth: usize, best_score: i32, duration: Duration, negamax: &Negamax) {
     let Negamax {
@@ -134,7 +136,7 @@ pub fn search(
     let mut last_reported_move = None;
     let mut last_fail_high = None; // (depth, score)
 
-    let mut stability = 0u32;
+    let mut best_move_stability = 0;
     let mut previous_best = None;
     let mut scaled_limit = search_limit;
 
@@ -157,19 +159,6 @@ pub fn search(
                 best_move = negamax.pv_table.best_move();
             }
             break;
-        }
-
-        // best move stability
-        let current_best = negamax.pv_table.best_move().or(best_move);
-        if current_best == previous_best {
-            stability += 1;
-        } else {
-            stability = 0;
-            previous_best = current_best;
-        }
-
-        if !is_node_search {
-            scaled_limit = (search_limit as f64 * stability_scale(stability)) as u64;
         }
 
         // Aspiration windows
@@ -202,6 +191,18 @@ pub fn search(
 
         completed_score = Some(score);
         best_move = negamax.pv_table.best_move().or(best_move);
+
+        // best move stability scaling
+        if best_move == previous_best {
+            best_move_stability = (best_move_stability + 1).min(BEST_MOVE_SCALE.len() - 1);
+        } else {
+            previous_best = best_move;
+            best_move_stability = 0;
+        }
+
+        if !is_node_search && depth > 7 {
+            scaled_limit = (search_limit as f64 * BEST_MOVE_SCALE[best_move_stability]) as u64;
+        }
 
         if !bench {
             print_info(depth, score, start.elapsed(), &negamax);
@@ -242,10 +243,6 @@ pub fn search(
         negamax.node_count,
         completed_score.unwrap_or_default(),
     )
-}
-
-fn stability_scale(stability: u32) -> f64 {
-    (2.007 - 0.070 * f64::from(stability)).max(0.862)
 }
 
 #[derive(Default, Debug)]
