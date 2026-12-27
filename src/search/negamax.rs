@@ -28,7 +28,8 @@ fn get_lmr_table() -> &'static [[[f32; MAX_PSUEDO_MOVES]; MAX_PLY]; 2] {
             let mut move_num = 1;
             while move_num < MAX_PSUEDO_MOVES {
                 let base = 0.50 + (depth as f32).ln() * (move_num as f32).ln() / 3.00;
-                table[0][depth][move_num] = base; // captures
+
+                table[0][depth][move_num] = base - 0.5; // captures
                 table[1][depth][move_num] = base; // quiets
 
                 move_num += 1;
@@ -554,23 +555,23 @@ impl Negamax {
             // If we are in a non-PV node, OR we are in a PV-node examining moves after the 1st legal move
             else {
                 // Late move reductions (LMR)
-                let lmr_conditions = depth >= 3 && move_index >= 3 && is_quiet;
+                let lmr_conditions = depth >= 3 && move_index >= 3;
 
                 let mut lmr_reduction = 0;
                 if lmr_conditions {
-                    let mut r = get_lmr_table()[1][depth][move_index];
+                    let mut r = get_lmr_table()[is_quiet as usize][depth][move_index];
 
                     // Reduce less if we are..
                     r += -1.5 * f32::from(in_check); // in check
                     r += if improving { -0.5 } else { 0.5 }; // improving
                     r += if pv_node { -0.5 } else { 0.5 }; // in a pv-node
-                    
+
                     // Reduce more if we are..
                     r += f32::from(cut_node); // in a cut-node
 
                     lmr_reduction = r.round() as i32;
                 }
-                
+
                 // Perform zero-window search (ZWS) on non-PV nodes
                 score = -self.negamax(
                     &child_position,
