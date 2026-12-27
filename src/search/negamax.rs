@@ -561,7 +561,7 @@ impl Negamax {
                     let mut r = get_lmr_table()[1][depth][move_index];
 
                     // Reduce less if we are..
-                    r += if in_check { -1.5 } else { 0.5 }; // in check
+                    r += -1.5 * f32::from(in_check); // in check
                     r += if improving { -0.5 } else { 0.5 }; // improving
                     r += if pv_node { -0.5 } else { 0.5 }; // in a pv-node
                     
