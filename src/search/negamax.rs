@@ -116,7 +116,7 @@ impl Negamax {
         self.pv_table.clear(ply); // ensure fresh pv
 
         if depth == 0 {
-            return self.quiescence(position, &mut alpha, beta, ply, pv_node);
+            return self.quiescence(position, alpha, beta, ply, pv_node);
         }
 
         if depth > 1 && self.has_reached_limit() {
@@ -247,7 +247,7 @@ impl Negamax {
             if depth <= 7 {
                 let margin = 322 * (depth as i32);
                 if static_eval + margin < alpha {
-                    let razor_score = self.quiescence(position, &mut alpha, beta, ply, false);
+                    let razor_score = self.quiescence(position, alpha, beta, ply, false);
                     if razor_score <= alpha {
                         return razor_score;
                     }
@@ -341,7 +341,7 @@ impl Negamax {
                 if depth >= 2 * probcut_depth {
                     score = -self.quiescence(
                         &child_position,
-                        &mut -probcut_margin,
+                        -probcut_margin,
                         -probcut_margin + 1,
                         ply + 1,
                         false,
@@ -744,7 +744,7 @@ impl Negamax {
     fn quiescence(
         &mut self,
         position: &Chess,
-        alpha: &mut i32,
+        mut alpha: i32,
         beta: i32,
         ply: usize,
         pv_node: bool,
@@ -757,7 +757,7 @@ impl Negamax {
             self.seldepth = ply;
         }
 
-        let original_alpha = *alpha;
+        let original_alpha = alpha;
         let in_check = position.is_check();
 
         // TT probe
@@ -771,7 +771,7 @@ impl Negamax {
             match tt_entry.bound() {
                 TTBound::Exact => return tt_score,
                 TTBound::Lower if tt_score >= beta => return tt_score,
-                TTBound::Upper if tt_score <= *alpha => return tt_score,
+                TTBound::Upper if tt_score <= alpha => return tt_score,
                 _ => {}
             }
         }
@@ -795,8 +795,8 @@ impl Negamax {
             if best_value >= beta {
                 return best_value;
             }
-            if best_value > *alpha {
-                *alpha = best_value;
+            if best_value > alpha {
+                alpha = best_value;
             }
         }
 
@@ -826,7 +826,7 @@ impl Negamax {
             self.stack[ply + 1].hash = child_hash;
             transposition_table::prefetch(child_hash);
 
-            let score = -self.quiescence(&child_position, &mut -beta, -*alpha, ply + 1, pv_node);
+            let score = -self.quiescence(&child_position, -beta, -alpha, ply + 1, pv_node);
             self.node_count += 1;
 
             if score > best_value {
@@ -834,8 +834,8 @@ impl Negamax {
                 best_move = Some(mov);
             }
 
-            if score > *alpha {
-                *alpha = score;
+            if score > alpha {
+                alpha = score;
             }
 
             if score >= beta {
