@@ -570,17 +570,19 @@ impl Negamax {
                 if lmr_conditions {
                     let mut r = get_lmr_table()[is_quiet as usize][depth][move_index];
 
-                    // Reduce less if we are..
-                    r += -1.5 * f32::from(in_check); // in check
-                    r += if improving { -0.5 } else { 0.5 }; // improving
-                    r += if pv_node { -0.5 } else { 0.5 }; // in a pv-node
+                    if is_quiet {
+                        // Reduce less if we are..
+                        r += -1.5 * f32::from(in_check); // in check
+                        r += if improving { -0.5 } else { 0.5 }; // improving
+                        r += if pv_node { -0.5 } else { 0.5 }; // in a pv-node
 
-                    // Reduce more if we are..
-                    r += f32::from(cut_node); // in a cut-node
+                        // Reduce more if we are..
+                        r += f32::from(cut_node); // in a cut-node
 
-                    // Reduce less if history is high, more if history is low
-                    let history = self.history_score(turn as usize, ply, &mov) as f32;
-                    r -= history / 6167.0;
+                        // Reduce less if history is high, more if history is low
+                        let history = self.history_score(turn as usize, ply, &mov) as f32;
+                        r -= history / 6167.0;
+                    }
 
                     lmr_reduction = r.round() as i32;
                 }
