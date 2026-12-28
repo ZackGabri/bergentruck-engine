@@ -18,7 +18,7 @@ type ScoredMoves = ArrayVec<(i32, Move), MAX_PSUEDO_MOVES>;
 /// `(score, move, passed SEE >= 0)`
 pub type PickedMove = (i32, Move, Option<bool>);
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub enum MovePickerStage {
     TTMove,
     ScoreNoisy,
@@ -155,6 +155,11 @@ impl<'a> MovePicker<'a> {
     #[inline(always)]
     pub fn skip_quiets(&mut self) {
         self.skip_quiets = true;
+    }
+
+    #[inline(always)]
+    pub fn stage(&self) -> MovePickerStage {
+        self.stage
     }
 }
 

@@ -562,13 +562,9 @@ impl Negamax {
             // If we are in a non-PV node, OR we are in a PV-node examining moves after the 1st legal move
             else {
                 // Late move reductions (LMR)
-                let passed = if let Some(passed) = passed_0see {
-                    passed
-                } else {
-                    false
-                };
+                let bad_noisy_stage = move_picker.stage() == super::movepicker::MovePickerStage::BadNoisy;
                 let lmr_conditions =
-                    depth >= 3 && move_index >= 3 && (is_quiet || (!is_promotion && passed));
+                    depth >= 3 && move_index >= 3 && (is_quiet || (!is_promotion && bad_noisy_stage));
 
                 let mut lmr_reduction = 0;
                 if lmr_conditions {
