@@ -56,6 +56,7 @@ pub struct MoveStackEntry {
     pub mov: Option<Move>,
     pub static_eval: Option<i32>,
     pub improving: bool,
+    pub improving_rate: Option<f32>, // accumulated rate at which the position has been improving
     pub excluded: Option<Move>,
     pub hash: TTHash,
 }
@@ -226,12 +227,23 @@ impl Negamax {
                 None
             };
 
-            let improving = match past_eval {
-                Some(past) => eval > past,
-                None => false,
+            let past_improving_rate = if ply >= 2 && self.stack[ply - 2].improving_rate.is_some() {
+                self.stack[ply - 2].improving_rate
+            } else if ply >= 4 {
+                self.stack[ply - 4].improving_rate
+            } else {
+                None
             };
+            
+            let improvement = past_eval.map(|past| eval - past);
+            let mut improving_rate = past_improving_rate
+                .unwrap_or(0.0)
+                + improvement.unwrap_or(0) as f32 / 50.0;
+            improving_rate = improving_rate.clamp(-1.0, 1.0);
+            let improving = improvement.is_some_and(|diff| diff > 0);
 
             self.stack[ply].improving = improving;
+            self.stack[ply].improving_rate = Some(improving_rate);
             (Some(eval), Some(raw))
         };
         let improving = self.stack[ply].improving;
@@ -570,7 +582,6 @@ impl Negamax {
 
                     // Reduce less if we are..
                     r += -1.5 * f32::from(in_check); // in check
-                    r += if improving { -0.5 } else { 0.5 }; // improving
                     r += if pv_node { -0.5 } else { 0.5 }; // in a pv-node
 
                     // Reduce more if we are..
@@ -579,6 +590,11 @@ impl Negamax {
                     // Reduce less if history is high, more if history is low
                     let history = self.history_score(turn as usize, ply, &mov) as f32;
                     r -= history / 6167.0;
+
+                    // Reduce less if improving, more if not improving, scale based on improvement
+                    if let Some(delta) = self.stack[ply].improving_rate {
+                        r -= delta;
+                    }
 
                     lmr_reduction = r.round() as i32;
                 }
