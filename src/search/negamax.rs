@@ -28,7 +28,7 @@ fn get_lmr_table() -> &'static [[[f32; MAX_PSUEDO_MOVES]; MAX_PLY]; 2] {
             let mut move_num = 1;
             while move_num < MAX_PSUEDO_MOVES {
                 let quiet = 0.50 + (depth as f32).ln() * (move_num as f32).ln() / 3.00;
-                let noisy = 0.20 + (depth as f32).ln() * (move_num as f32).ln() / 3.35;
+                let noisy = 0.00 + (depth as f32).ln() * (move_num as f32).ln() / 3.60;
 
                 table[0][depth][move_num] = noisy; // captures and promotions
                 table[1][depth][move_num] = quiet; // quiets
