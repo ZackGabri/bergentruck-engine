@@ -597,7 +597,7 @@ impl Negamax {
 
                     // Reduce less if improving, more if not improving, scale based on improvement
                     if let Some(delta) = self.stack[ply].improving_rate {
-                        r -= delta;
+                        r -= 0.5 * delta;
                     }
 
                     lmr_reduction = r.round() as i32;
