@@ -559,7 +559,8 @@ impl Negamax {
             // If we are in a non-PV node, OR we are in a PV-node examining moves after the 1st legal move
             else {
                 // Late move reductions (LMR)
-                let lmr_conditions = depth >= 3 && move_index >= 3 && is_quiet;
+                let is_pawn_move = mov.role() == shakmaty::Role::Pawn;
+                let lmr_conditions = depth >= 3 && move_index >= 3 && is_quiet && !is_pawn_move;
 
                 let mut lmr_reduction = 0;
                 if lmr_conditions {
