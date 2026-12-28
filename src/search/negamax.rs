@@ -520,7 +520,7 @@ impl Negamax {
 
                     // Double extension
                     let double_extend = !pv_node
-                        && self.stack[ply].dextensions <= 4
+                        // && self.stack[ply].dextensions <= 12
                         && score < sbeta - 32;
 
                     if double_extend {
