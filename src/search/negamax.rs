@@ -58,6 +58,7 @@ pub struct MoveStackEntry {
     pub improving: bool,
     pub excluded: Option<Move>,
     pub hash: TTHash,
+    pub dextensions: usize, // number of double extensions applied to this node
 }
 
 // struct for shared data between every negamax call
@@ -516,6 +517,16 @@ impl Negamax {
                 if score < sbeta {
                     // Singular due to no cut-offs produced
                     extension = 1;
+
+                    // Double extension
+                    let double_extend = !pv_node
+                        && self.stack[ply].dextensions <= 4
+                        && score < sbeta - 32;
+
+                    if double_extend {
+                        self.stack[ply].dextensions += 1;
+                        extension += 1;
+                    }
                 } else if !pv_node && score >= beta {
                     // Multicut, i think.
                     return score;
