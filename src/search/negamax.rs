@@ -516,6 +516,10 @@ impl Negamax {
                 if score < sbeta {
                     // Singular due to no cut-offs produced
                     extension = 1;
+
+                    // Double extension
+                    let double_extend = !pv_node && score < sbeta - 32;
+                    extension += i32::from(double_extend);
                 } else if !pv_node && score >= beta {
                     // Multicut, i think.
                     return score;
