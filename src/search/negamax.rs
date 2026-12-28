@@ -529,7 +529,7 @@ impl Negamax {
             self.node_count += 1;
 
             // Apply extension
-            let new_depth = if move_index == 0 {
+            let mut new_depth = if move_index == 0 {
                 ((depth as i32) + extension).max(0) as usize
             } else {
                 depth
@@ -580,10 +580,12 @@ impl Negamax {
                     lmr_reduction = r.round() as i32;
                 }
 
+                let reduced_depth = (new_depth as i32 - lmr_reduction - 1).max(0);
+
                 // Perform zero-window search (ZWS) on non-PV nodes
                 score = -self.negamax(
                     &child_position,
-                    (new_depth as i32 - lmr_reduction - 1).max(0) as usize,
+                    reduced_depth as usize,
                     ply + 1,
                     -alpha - 1,
                     -alpha,
@@ -593,15 +595,25 @@ impl Negamax {
 
                 // if LMR fails high then do a full search instead
                 if lmr_reduction > 0 && score > alpha {
-                    score = -self.negamax(
-                        &child_position,
-                        new_depth - 1,
-                        ply + 1,
-                        -alpha - 1,
-                        -alpha,
-                        false,
-                        !cut_node,
-                    );
+                    // Stockfish tech:
+                    // Adjust full-depth search based on LMR results - if the result was
+                    // good enough search deeper, if it was bad enough search shallower.W
+                    let do_deeper_search    = (reduced_depth < (new_depth as i32) && score > max + 58) as i32;
+                    let do_shallower_search = (score < max + 8) as i32;
+
+                    new_depth = (reduced_depth + do_deeper_search - do_shallower_search) as usize;
+
+                    if new_depth as i32 > reduced_depth {
+                        score = -self.negamax(
+                            &child_position,
+                            new_depth,
+                            ply + 1,
+                            -alpha - 1,
+                            -alpha,
+                            false,
+                            !cut_node,
+                        );
+                    }
                 }
 
                 // If we failed completely (new best move / PV), then do full-window search
