@@ -91,7 +91,10 @@ impl Negamax {
             cont_history: unsafe { Box::new_zeroed().assume_init() },
             correction_history: CorrectionHistory::new(),
             stack: [MoveStackEntry::default(); MAX_PLY],
-            accumulators: Box::new([[network::Accumulator::default(); 2]; MAX_PLY]),
+            accumulators: vec![[network::Accumulator::default(); 2]; MAX_PLY]
+                .into_boxed_slice()
+                .try_into()
+                .unwrap(),
 
             pv_table: PVTable::new(),
             max_hard_nodes: None,
@@ -575,7 +578,7 @@ impl Negamax {
 
                     // Reduce less if history is high, more if history is low
                     let history = self.history_score(turn as usize, ply, &mov) as f32;
-                    r -= history / 6167.0; 
+                    r -= history / 6167.0;
 
                     lmr_reduction = r.round() as i32;
                 }
