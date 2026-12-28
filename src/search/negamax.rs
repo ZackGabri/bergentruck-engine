@@ -268,7 +268,7 @@ impl Negamax {
                 let non_pawns = (board.by_color(turn) & (!board.pawns())) & (!board.kings());
                 let margin = i32::from(improving) * 100;
 
-                if non_pawns.any() && static_eval >= beta + margin {
+                if non_pawns.any() && static_eval >= beta - margin {
                     self.stack[ply].mov = None;
 
                     let null_position = position.clone().swap_turn().unwrap();
