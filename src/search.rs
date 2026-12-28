@@ -10,6 +10,7 @@ use std::time::Duration;
 pub mod correction;
 pub mod eval;
 pub mod genfens;
+pub mod history;
 pub mod movepicker;
 pub mod negamax;
 pub mod pv;

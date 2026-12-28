@@ -2,7 +2,7 @@ use Color::{Black, White};
 use Role::*;
 use shakmaty::{Board, Chess, Color, Piece, Position, Role, zobrist::ZobristValue};
 
-use crate::{search::negamax::Negamax, transposition_table::TTHash};
+use crate::transposition_table::TTHash;
 
 const CORR_SIZE: usize = 16_384;
 const CORR_GRAIN: i32 = 256;
@@ -24,7 +24,7 @@ impl CorrectionTable {
         let index = Self::index(hash);
         let entry = &mut self.entries[side as usize][index];
 
-        Negamax::gravity(entry, bonus);
+        super::history::gravity(entry, bonus);
     }
 
     #[inline(always)]
@@ -45,10 +45,6 @@ pub struct CorrectionHistory {
 }
 
 impl CorrectionHistory {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
     pub fn update(&mut self, position: &Chess, depth: usize, static_eval: i32, best_score: i32) {
         let turn = position.turn();
         let board = position.board();

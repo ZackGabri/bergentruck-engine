@@ -1,0 +1,110 @@
+use shakmaty::{Color, Move};
+
+use crate::search::negamax::MoveStack;
+
+const MAX_HISTORY: i32 = 16_384;
+const CONT_HISTORY_PLIES: [usize; 2] = [1, 2];
+const CONT_HISTORY_SIZE: usize = CONT_HISTORY_PLIES.len();
+
+type FromToTable<T> = [[T; 64]; 64];
+type PieceToTable<T> = [[T; 64]; 6];
+
+#[derive(Default)]
+pub struct HistoryHeuristics {
+    pub quiet: QuietHistory,
+    pub cont: ContinuationHistory,
+    pub corr: super::correction::CorrectionHistory,
+}
+
+impl HistoryHeuristics {
+    #[inline(always)]
+    pub fn quiet_history_score(
+        &self,
+        stack: &MoveStack,
+        turn: usize,
+        ply: usize,
+        mov: &Move,
+    ) -> i32 {
+        let from = mov.from().unwrap() as usize;
+        let to = mov.to() as usize;
+        let cur_piece = mov.role() as usize - 1;
+
+        let mut score = self.quiet.0[turn][from][to];
+
+        for (i, &offset) in CONT_HISTORY_PLIES.iter().enumerate() {
+            if ply < offset {
+                continue;
+            }
+
+            let Some(prev) = stack[ply - offset].mov else {
+                continue;
+            };
+
+            let prev_piece = prev.role() as usize - 1;
+            let prev_to = prev.to() as usize;
+
+            score += self.cont.0[i][turn][prev_piece][prev_to][cur_piece][to];
+        }
+
+        score
+    }
+}
+
+/// Usage: `[color][from][to]`
+pub struct QuietHistory([FromToTable<i32>; 2]);
+impl QuietHistory {
+    #[inline]
+    pub fn update(&mut self, color: Color, mov: &Move, bonus: i32) {
+        let from = mov.from().unwrap() as usize;
+        let to = mov.to() as usize;
+
+        let entry = &mut self.0[color as usize][from][to];
+        gravity(entry, bonus);
+    }
+}
+
+impl Default for QuietHistory {
+    fn default() -> Self {
+        Self([[[0; 64]; 64]; 2])
+    }
+}
+
+/// Usage: `cont_history[ply][color][previous_piece][previous_to][current_piece][current_to]`
+pub struct ContinuationHistory(Box<[[PieceToTable<PieceToTable<i32>>; 2]; CONT_HISTORY_SIZE]>);
+impl ContinuationHistory {
+    #[inline]
+    pub fn update(&mut self, stack: &MoveStack, color: Color, ply: usize, mov: &Move, bonus: i32) {
+        let cur_piece = mov.role() as usize - 1;
+        let cur_to = mov.to() as usize;
+        let color = color as usize;
+
+        for (i, &offset) in CONT_HISTORY_PLIES.iter().enumerate() {
+            if ply < offset {
+                continue;
+            }
+
+            let Some(prev) = stack[ply - offset].mov else {
+                continue;
+            };
+
+            let prev_piece = prev.role() as usize - 1;
+            let prev_to = prev.to() as usize;
+
+            let entry = &mut self.0[i][color][prev_piece][prev_to][cur_piece][cur_to];
+            gravity(entry, bonus);
+        }
+    }
+}
+
+impl Default for ContinuationHistory {
+    fn default() -> Self {
+        unsafe { Self(Box::new_zeroed().assume_init()) }
+    }
+}
+
+#[inline(always)]
+pub fn gravity(entry: &mut i32, bonus: i32) {
+    let clamped_bonus = bonus.clamp(-MAX_HISTORY, MAX_HISTORY);
+
+    *entry += clamped_bonus - *entry * clamped_bonus.abs() / MAX_HISTORY;
+}
