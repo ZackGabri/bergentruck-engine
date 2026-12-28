@@ -473,6 +473,7 @@ impl Negamax {
                         // this should already be the history_score
                         move_score
                     };
+                    // Scale Stockfish's value
                     let threshold = -4346 * 32 * (depth as i32) / 1024;
                     if history < threshold {
                         move_picker.skip_quiets();
@@ -571,6 +572,10 @@ impl Negamax {
 
                     // Reduce more if we are..
                     r += f32::from(cut_node); // in a cut-node
+
+                    // Reduce less if history is high, more if history is low
+                    let history = self.history_score(turn as usize, ply, &mov) as f32;
+                    r -= history / 6167.0; 
 
                     lmr_reduction = r.round() as i32;
                 }
