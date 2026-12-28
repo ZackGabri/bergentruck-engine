@@ -31,7 +31,7 @@ impl PgnInput<'_> {
             PgnInput::Bz2 { data, .. } => read_pgn(MultiBzDecoder::new(*data)),
         }
     }
-    
+
     pub fn output_path(
         &self,
         out_dir: &Path,

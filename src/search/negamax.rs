@@ -28,7 +28,7 @@ fn get_lmr_table() -> &'static [[[f32; MAX_PSUEDO_MOVES]; MAX_PLY]; 2] {
             let mut move_num = 1;
             while move_num < MAX_PSUEDO_MOVES {
                 let quiet = 0.50 + (depth as f32).ln() * (move_num as f32).ln() / 3.00;
-                let noisy = 0.00 + (depth as f32).ln() * (move_num as f32).ln() / 3.60;
+                let noisy = 0.20 + (depth as f32).ln() * (move_num as f32).ln() / 3.35;
 
                 table[0][depth][move_num] = noisy; // captures and promotions
                 table[1][depth][move_num] = quiet; // quiets
@@ -412,7 +412,8 @@ impl Negamax {
             }
 
             let is_mate = max.abs() >= crate::search::MATE_THRESHOLD;
-            let is_quiet = !mov.is_capture() && !mov.is_promotion();
+            let is_promotion = mov.is_promotion();
+            let is_quiet = !mov.is_capture() && !is_promotion;
 
             // Move loop pruning
             if !is_root && !pv_node && !in_check && !is_mate {
@@ -561,7 +562,13 @@ impl Negamax {
             // If we are in a non-PV node, OR we are in a PV-node examining moves after the 1st legal move
             else {
                 // Late move reductions (LMR)
-                let lmr_conditions = depth >= 3 && move_index >= 3;
+                let passed = if let Some(passed) = passed_0see {
+                    passed
+                } else {
+                    false
+                };
+                let lmr_conditions =
+                    depth >= 3 && move_index >= 3 && (is_quiet || (!is_promotion && passed));
 
                 let mut lmr_reduction = 0;
                 if lmr_conditions {
@@ -577,7 +584,7 @@ impl Negamax {
 
                     // Reduce less if history is high, more if history is low
                     let history = self.history_score(turn as usize, ply, &mov) as f32;
-                    r -= history / 6167.0; 
+                    r -= history / 6167.0;
 
                     lmr_reduction = r.round() as i32;
                 }
