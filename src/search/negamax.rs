@@ -587,6 +587,7 @@ impl Negamax {
                     // Reduce less if we are..
                     r += -1.5 * f32::from(in_check); // in check
                     r += if pv_node { -0.5 } else { 0.5 }; // in a pv-node
+                    r += if improving { -0.5 } else { 0.5 }; // improving
 
                     // Reduce more if we are..
                     r += f32::from(cut_node); // in a cut-node
@@ -596,9 +597,9 @@ impl Negamax {
                     r -= history / 6167.0;
 
                     // Reduce less if improving, more if not improving, scale based on improvement
-                    if let Some(delta) = self.stack[ply].improving_rate {
-                        r -= 0.5 * delta;
-                    }
+                    // if let Some(delta) = self.stack[ply].improving_rate {
+                    //    r -= 0.5 * delta;
+                    //}
 
                     lmr_reduction = r.round() as i32;
                 }
