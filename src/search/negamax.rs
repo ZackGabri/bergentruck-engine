@@ -535,6 +535,9 @@ impl Negamax {
                 } else if !pv_node && score >= beta {
                     // Multicut, i think.
                     return score;
+                } else if cut_node {
+                    // Negative extension (didn't fail low on cut-node)
+                    extension = -2;
                 }
             }
 
