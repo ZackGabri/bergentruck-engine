@@ -256,7 +256,9 @@ impl Negamax {
 
             // reverse futility pruning
             if depth <= 4 {
-                let margin = if improving { 50 * depth } else { 80 * depth };
+                let delta = self.stack[ply].improving_rate.unwrap();
+                // let margin = if improving { 50 * depth } else { 80 * depth };
+                let margin = ((80.0 - 30.0 * delta) * (depth as f32)) as i32;
                 if static_eval >= beta + margin as i32 {
                     return static_eval;
                 }
