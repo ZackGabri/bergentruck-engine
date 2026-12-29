@@ -537,7 +537,7 @@ impl Negamax {
                     return score;
                 } else if cut_node {
                     // Negative extension (didn't fail low on cut-node)
-                    extension = -2;
+                    extension = -1;
                 }
             }
 
