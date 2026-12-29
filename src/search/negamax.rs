@@ -2,19 +2,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use arrayvec::ArrayVec;
-use shakmaty::{Chess, Move, MoveList, Position};
+use shakmaty::{Chess, Color, Move, MoveList, Position};
 
 use crate::nn::network;
-use crate::search::correction::CorrectionHistory;
+use crate::search::history::HistoryHeuristics;
 use crate::search::movepicker::MovePicker;
 use crate::search::pv::PVTable;
 use crate::search::repetition::RepetitionTable;
 use crate::search::{MATE_SCORE, MATE_THRESHOLD, MAX_PLY, MAX_PSUEDO_MOVES};
 use crate::transposition_table::{self, TTBound, TTEntry, TTHash};
-
-const MAX_HISTORY: i32 = 16_384;
-const CONT_HISTORY_PLIES: [usize; 2] = [1, 2];
-const CONT_HISTORY_SIZE: usize = CONT_HISTORY_PLIES.len();
 
 // Late Move Reductions table
 // 3D LMR table: [is_quiet][depth][move_num]
@@ -60,19 +56,15 @@ pub struct MoveStackEntry {
     pub excluded: Option<Move>,
     pub hash: TTHash,
 }
+pub type MoveStack = [MoveStackEntry; MAX_PLY];
 
 // struct for shared data between every negamax call
 pub struct Negamax {
     pub node_count: u64,
     pub repetition: RepetitionTable,
+    pub histories: HistoryHeuristics,
+    pub stack: MoveStack,
 
-    /// Usage: `quiet_history[color][from][to]`
-    quiet_history: [[[i32; 64]; 64]; 2],
-    /// Usage: `cont_history[ply][color][previous_piece][previous_to][current_piece][current_to]`
-    /// index
-    cont_history: Box<[[[[[[i32; 64]; 6]; 64]; 6]; 2]; CONT_HISTORY_SIZE]>,
-    correction_history: CorrectionHistory,
-    stack: [MoveStackEntry; MAX_PLY],
     accumulators: Box<[[network::Accumulator; 2]; MAX_PLY]>,
 
     pub pv_table: PVTable,
@@ -87,10 +79,7 @@ impl Negamax {
         Self {
             node_count: 0,
             repetition: RepetitionTable::new(),
-
-            quiet_history: [[[0; 64]; 64]; 2],
-            cont_history: unsafe { Box::new_zeroed().assume_init() },
-            correction_history: CorrectionHistory::new(),
+            histories: HistoryHeuristics::default(),
             stack: [MoveStackEntry::default(); MAX_PLY],
             accumulators: vec![[network::Accumulator::default(); 2]; MAX_PLY]
                 .into_boxed_slice()
@@ -214,7 +203,7 @@ impl Negamax {
             } else {
                 self.static_eval(position, ply)
             };
-            let correction = self.correction_history.correction(position);
+            let correction = self.histories.corr.correction(position);
             let eval = raw + correction;
 
             self.stack[ply].static_eval = Some(eval);
@@ -483,7 +472,7 @@ impl Negamax {
                 if is_quiet {
                     // 2_000_000_000 == hash value
                     let history = if move_score == 2_000_000_000 {
-                        self.history_score(turn as usize, ply, &mov)
+                        self.history_score(turn, ply, &mov)
                     } else {
                         // this should already be the history_score
                         move_score
@@ -593,7 +582,7 @@ impl Negamax {
                     r += f32::from(cut_node); // in a cut-node
 
                     // Reduce less if history is high, more if history is low
-                    let history = self.history_score(turn as usize, ply, &mov) as f32;
+                    let history = self.history_score(turn, ply, &mov) as f32;
                     r -= history / 6167.0;
 
                     // Reduce less if improving, more if not improving, scale based on improvement
@@ -658,13 +647,17 @@ impl Negamax {
                     let bonus = (depth * depth) as i32;
                     let cont_bonus = (150 * depth - 125) as i32;
 
-                    self.update_history(turn, &mov, bonus);
-                    self.update_cont_history(turn, ply, &mov, cont_bonus);
+                    self.histories.quiet.update(turn, &mov, bonus);
+                    self.histories
+                        .cont
+                        .update(&self.stack, turn, ply, &mov, cont_bonus);
 
                     // history maluses
                     for q in &quiets_tried {
-                        self.update_history(turn, q, -bonus);
-                        self.update_cont_history(turn, ply, q, -cont_bonus);
+                        self.histories.quiet.update(turn, q, -bonus);
+                        self.histories
+                            .cont
+                            .update(&self.stack, turn, ply, q, -cont_bonus);
                     }
                 }
 
@@ -691,7 +684,7 @@ impl Negamax {
                 && !(bound == TTBound::Upper && max >= eval)
                 && max.abs() < MATE_THRESHOLD
             {
-                self.correction_history.update(position, depth, raw, max);
+                self.histories.corr.update(position, depth, raw, max);
             }
 
             transposition_table::put(
@@ -712,68 +705,9 @@ impl Negamax {
     }
 
     #[inline(always)]
-    pub fn gravity(entry: &mut i32, bonus: i32) {
-        let clamped_bonus = bonus.clamp(-MAX_HISTORY, MAX_HISTORY);
-
-        *entry += clamped_bonus - *entry * clamped_bonus.abs() / MAX_HISTORY;
-    }
-
-    #[inline(always)]
-    fn update_history(&mut self, color: shakmaty::Color, mov: &Move, bonus: i32) {
-        let from = mov.from().unwrap() as usize;
-        let to = mov.to() as usize;
-
-        let entry = &mut self.quiet_history[color as usize][from][to];
-        Self::gravity(entry, bonus);
-    }
-
-    #[inline(always)]
-    fn update_cont_history(&mut self, color: shakmaty::Color, ply: usize, mov: &Move, bonus: i32) {
-        let cur_piece = mov.role() as usize - 1;
-        let cur_to = mov.to() as usize;
-        let color = color as usize;
-
-        for (i, &offset) in CONT_HISTORY_PLIES.iter().enumerate() {
-            if ply < offset {
-                continue;
-            }
-
-            let Some(prev) = self.stack[ply - offset].mov else {
-                continue;
-            };
-
-            let prev_piece = prev.role() as usize - 1;
-            let prev_to = prev.to() as usize;
-
-            let entry = &mut self.cont_history[i][color][prev_piece][prev_to][cur_piece][cur_to];
-            Self::gravity(entry, bonus);
-        }
-    }
-
-    #[inline(always)]
-    pub fn history_score(&self, turn: usize, ply: usize, mov: &Move) -> i32 {
-        let from = mov.from().unwrap() as usize;
-        let to = mov.to() as usize;
-        let cur_piece = mov.role() as usize - 1;
-
-        let mut score = self.quiet_history[turn][from][to];
-
-        for (i, &offset) in CONT_HISTORY_PLIES.iter().enumerate() {
-            if ply < offset {
-                continue;
-            }
-
-            let Some(prev) = self.stack[ply - offset].mov else {
-                continue;
-            };
-
-            let prev_piece = prev.role() as usize - 1;
-            let prev_to = prev.to() as usize;
-
-            score += self.cont_history[i][turn][prev_piece][prev_to][cur_piece][to];
-        }
-
-        score
+    pub fn history_score(&self, turn: Color, ply: usize, mov: &Move) -> i32 {
+        self.histories
+            .quiet_history_score(&self.stack, turn as usize, ply, mov)
     }
 
     #[inline(always)]

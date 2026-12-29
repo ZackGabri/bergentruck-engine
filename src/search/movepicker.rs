@@ -115,10 +115,8 @@ impl<'a> MovePicker<'a> {
                         continue;
                     }
 
-                    let turn = self.turn as usize;
-
                     for &m in &self.moves {
-                        let score = search.history_score(turn, self.ply, &m);
+                        let score = search.history_score(self.turn, self.ply, &m);
                         self.scored.push((score, m));
                     }
 
