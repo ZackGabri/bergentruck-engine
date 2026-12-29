@@ -223,11 +223,10 @@ impl Negamax {
             } else {
                 None
             };
-            
+
             let improvement = past_eval.map(|past| eval - past);
-            let mut improving_rate = past_improving_rate
-                .unwrap_or(0.0)
-                + improvement.unwrap_or(0) as f32 / 50.0;
+            let mut improving_rate =
+                past_improving_rate.unwrap_or(0.0) + improvement.unwrap_or(0) as f32 / 50.0;
             improving_rate = improving_rate.clamp(-1.0, 1.0);
             let improving = improvement.is_some_and(|diff| diff > 0);
 
@@ -591,6 +590,9 @@ impl Negamax {
                     //}
 
                     lmr_reduction = r.round() as i32;
+
+                    // always keep it above 0 or above
+                    lmr_reduction = (lmr_reduction >= 0) as i32 * lmr_reduction;
                 }
 
                 // Perform zero-window search (ZWS) on non-PV nodes
