@@ -72,6 +72,7 @@ pub fn generate_fens(
         let (_, _, score) = crate::search::search(
             &position,
             None,
+            None,
             crate::search::SearchOptions {
                 max_depth: Some(VALIDATION_DEPTH),
                 bench: true,

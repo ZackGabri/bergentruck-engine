@@ -59,10 +59,10 @@ pub struct MoveStackEntry {
 pub type MoveStack = [MoveStackEntry; MAX_PLY];
 
 // struct for shared data between every negamax call
-pub struct Negamax {
+pub struct Negamax<'a> {
     pub node_count: u64,
     pub repetition: RepetitionTable,
-    pub histories: HistoryHeuristics,
+    pub histories: &'a mut HistoryHeuristics,
     pub stack: MoveStack,
 
     accumulators: Box<[[network::Accumulator; 2]; MAX_PLY]>,
@@ -74,12 +74,12 @@ pub struct Negamax {
     pub seldepth: usize,
 }
 
-impl Negamax {
-    pub fn new() -> Self {
+impl<'a> Negamax<'a> {
+    pub fn new(histories: &'a mut HistoryHeuristics) -> Self {
         Self {
             node_count: 0,
             repetition: RepetitionTable::new(),
-            histories: HistoryHeuristics::default(),
+            histories,
             stack: [MoveStackEntry::default(); MAX_PLY],
             accumulators: vec![[network::Accumulator::default(); 2]; MAX_PLY]
                 .into_boxed_slice()

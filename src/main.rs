@@ -11,6 +11,7 @@ use shakmaty::{Chess, Position};
 use crate::nn::data;
 use crate::options::EngineOptions;
 use crate::search::SearchOptions;
+use crate::search::history::HistoryHeuristics;
 use crate::search::repetition::RepetitionTable;
 use crate::search::threads::SearchThread;
 
@@ -68,6 +69,8 @@ fn main() -> Result<(), anyhow::Error> {
         };
     }
 
+    let mut histories = HistoryHeuristics::default();
+
     loop {
         let mut line = String::new();
         if stdin.read_line(&mut line)? == 0 {
@@ -83,6 +86,10 @@ fn main() -> Result<(), anyhow::Error> {
             && search_thread.as_ref().is_some_and(SearchThread::is_running)
         {
             continue; // basically ignoring anything that's not listed above
+        }
+
+        if !search_thread.as_ref().is_some_and(SearchThread::is_running) {
+            search::threads::stop_search(&mut search_thread, &mut histories);
         }
 
         match tokens.as_slice() {
@@ -112,6 +119,7 @@ fn main() -> Result<(), anyhow::Error> {
             }
             ["ucinewgame", ..] => {
                 transposition_table::clear();
+                histories = HistoryHeuristics::default();
             }
             ["isready", ..] => println!("readyok"),
 
@@ -182,7 +190,12 @@ fn main() -> Result<(), anyhow::Error> {
                     ..Default::default()
                 };
 
-                search_thread = Some(SearchThread::spawn(&pos, &repetition, search_options)?);
+                search_thread = Some(SearchThread::spawn(
+                    &pos,
+                    &repetition,
+                    std::mem::take(&mut histories),
+                    search_options,
+                )?);
             }
             ["go", "movetime", val] => {
                 // Fixed time per move, set both hard and soft deadlines to the same value
@@ -198,7 +211,12 @@ fn main() -> Result<(), anyhow::Error> {
                     ..Default::default()
                 };
 
-                search_thread = Some(SearchThread::spawn(&pos, &repetition, search_options)?);
+                search_thread = Some(SearchThread::spawn(
+                    &pos,
+                    &repetition,
+                    std::mem::take(&mut histories),
+                    search_options,
+                )?);
             }
             ["go", args @ ..] => {
                 let search_args = args.chunks(2);
@@ -237,9 +255,14 @@ fn main() -> Result<(), anyhow::Error> {
                     ..Default::default()
                 };
 
-                search_thread = Some(SearchThread::spawn(&pos, &repetition, search_options)?);
+                search_thread = Some(SearchThread::spawn(
+                    &pos,
+                    &repetition,
+                    std::mem::take(&mut histories),
+                    search_options,
+                )?);
             }
-            ["stop", ..] => search::threads::stop_search(&mut search_thread),
+            ["stop", ..] => search::threads::stop_search(&mut search_thread, &mut histories),
 
             ["d" | "display", ..] => {
                 let mut board: [[char; 8]; 8] = [['.'; 8]; 8];
@@ -289,6 +312,6 @@ fn main() -> Result<(), anyhow::Error> {
         stdout.flush()?;
     }
 
-    search::threads::stop_search(&mut search_thread);
+    search::threads::stop_search(&mut search_thread, &mut histories);
     Ok(())
 }

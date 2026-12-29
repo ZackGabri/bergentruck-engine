@@ -9,6 +9,8 @@ const CONT_HISTORY_SIZE: usize = CONT_HISTORY_PLIES.len();
 type FromToTable<T> = [[T; 64]; 64];
 type PieceToTable<T> = [[T; 64]; 6];
 
+
+
 #[derive(Default)]
 pub struct HistoryHeuristics {
     pub quiet: QuietHistory,

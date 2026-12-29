@@ -4,25 +4,28 @@ use std::{io, thread};
 
 use shakmaty::{Chess, Position};
 
+use crate::search::history::HistoryHeuristics;
+
 use super::SearchOptions;
 use super::repetition::RepetitionTable;
 
-pub fn stop_search(search_thread: &mut Option<SearchThread>) {
+pub fn stop_search(search_thread: &mut Option<SearchThread>, histories: &mut HistoryHeuristics) {
     if let Some(thread) = search_thread.take() {
-        thread.stop_and_join();
+        *histories = thread.stop_and_join();
     }
 }
 
 pub struct SearchThread {
     stop: Arc<AtomicBool>,
     running: Arc<AtomicBool>,
-    handle: thread::JoinHandle<()>,
+    handle: thread::JoinHandle<HistoryHeuristics>,
 }
 
 impl SearchThread {
     pub fn spawn(
         position: &Chess,
         repetition: &RepetitionTable,
+        mut histories: HistoryHeuristics,
         options: SearchOptions,
     ) -> io::Result<Self> {
         let position = position.clone();
@@ -37,7 +40,12 @@ impl SearchThread {
         let handle = thread::Builder::new()
             .name("search".into())
             .spawn(move || {
-                let (best_move, _, _) = super::search(&position, Some(&mut repetition), options);
+                let (best_move, _, _) = super::search(
+                    &position,
+                    Some(&mut repetition),
+                    Some(&mut histories),
+                    options,
+                );
 
                 // `go infinite` shouldn't print a move until `stop` is recieved, even if the search finishes
                 if infinite {
@@ -52,6 +60,8 @@ impl SearchThread {
                 if let Some(m) = best_move {
                     println!("bestmove {}", m.to_uci(position.castles().mode()));
                 }
+
+                histories
             })?;
 
         Ok(Self {
@@ -61,10 +71,10 @@ impl SearchThread {
         })
     }
 
-    pub fn stop_and_join(self) {
+    pub fn stop_and_join(self) -> HistoryHeuristics {
         self.stop.store(true, Ordering::Relaxed);
-        self.handle.thread().unpark(); // wake it if it's parked after an `infinite` search
-        let _ = self.handle.join();
+        self.handle.thread().unpark();
+        self.handle.join().unwrap_or_default()
     }
 
     pub fn is_running(&self) -> bool {

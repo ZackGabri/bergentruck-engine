@@ -1,3 +1,4 @@
+use crate::search::history::HistoryHeuristics;
 use crate::transposition_table;
 use negamax::Negamax;
 use repetition::RepetitionTable;
@@ -80,6 +81,7 @@ pub struct SearchOptions {
 pub fn search(
     position: &Chess,
     repetition: Option<&mut RepetitionTable>,
+    histories: Option<&mut HistoryHeuristics>,
     search_options: SearchOptions,
 ) -> (Option<Move>, u64, i32) {
     let SearchOptions {
@@ -94,7 +96,13 @@ pub fn search(
         stop,
     } = search_options;
 
-    let mut negamax = Negamax::new();
+    let histories = if let Some(history) = histories {
+        history
+    } else {
+        &mut HistoryHeuristics::default()
+    };
+
+    let mut negamax = Negamax::new(histories);
     negamax.repetition = repetition.cloned().unwrap_or_default();
     negamax.max_hard_nodes = max_hard_nodes;
     negamax.hard_deadline = hard_deadline;

@@ -107,7 +107,7 @@ fn run_bench(
             aspiration_window,
             ..Default::default()
         };
-        let (_, node_count, _) = crate::search::search(&pos, None, search_options);
+        let (_, node_count, _) = crate::search::search(&pos, None, None, search_options);
 
         let duration = start_time.elapsed();
         total_nodes += node_count;
