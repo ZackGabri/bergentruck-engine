@@ -57,6 +57,7 @@ pub struct MoveStackEntry {
     pub static_eval: Option<i32>,
     pub improving: bool,
     pub improving_rate: Option<f32>, // accumulated rate at which the position has been improving
+    pub improving_rate: Option<f32>, // accumulated rate at which the position has been improving
     pub excluded: Option<Move>,
     pub hash: TTHash,
 }
