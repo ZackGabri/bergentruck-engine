@@ -120,7 +120,7 @@ impl<'a> Negamax<'a> {
         }
 
         if depth > 1 && self.has_reached_limit() {
-            return -alpha;
+            return 0;
         }
 
         if ply >= MAX_PLY - 1 {
@@ -360,6 +360,11 @@ impl<'a> Negamax<'a> {
                     );
                 }
 
+                // to avoid writing garbage into ttable
+                if self.has_reached_limit() {
+                    return score;
+                }
+
                 // Store an entry if we don't have a better one already
                 if score >= probcut_margin && (!tt_hit || tt_depth < depth - 3) {
                     transposition_table::put(
@@ -409,7 +414,7 @@ impl<'a> Negamax<'a> {
             }
 
             if depth > 1 && self.has_reached_limit() {
-                return alpha;
+                return 0;
             }
 
             let is_mate = max.abs() >= crate::search::MATE_THRESHOLD;
@@ -633,6 +638,10 @@ impl<'a> Negamax<'a> {
                 }
             }
 
+            if (ply > 0 || depth > 1) && self.has_reached_limit() {
+                return 0;
+            }
+
             if score > max {
                 max = score;
                 best_move = Some(mov);
@@ -843,6 +852,10 @@ impl<'a> Negamax<'a> {
             if score >= beta {
                 break;
             }
+        }
+
+        if self.has_reached_limit() {
+            return best_value;
         }
 
         // TT store (depth 0 = quiescence)
