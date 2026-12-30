@@ -27,6 +27,10 @@ impl CorrectionTable {
         super::history::gravity(entry, bonus);
     }
 
+    fn clear(&mut self) {
+        self.entries.as_flattened_mut().fill(0);
+    }
+
     #[inline(always)]
     fn index(hash: TTHash) -> usize {
         hash.0 as usize & (CORR_SIZE - 1)
@@ -75,6 +79,12 @@ impl CorrectionHistory {
         let black_value = black_history * 100 / 72;
 
         (pawn_value + white_value + black_value) / CORR_GRAIN
+    }
+
+    pub fn clear(&mut self) {
+        self.pawn_corr.clear();
+        self.nonpawn_corr[White as usize].clear();
+        self.nonpawn_corr[Black as usize].clear();
     }
 }
 
