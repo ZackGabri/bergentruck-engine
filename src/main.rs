@@ -112,6 +112,7 @@ fn main() -> Result<(), anyhow::Error> {
             }
             ["ucinewgame", ..] => {
                 transposition_table::clear();
+                search::history::clear_persistent();
             }
             ["isready", ..] => println!("readyok"),
 

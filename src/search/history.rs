@@ -1,6 +1,8 @@
-use shakmaty::{Color, Move};
+use std::sync::LazyLock;
 
-use crate::search::negamax::MoveStack;
+use shakmaty::{Chess, Color, Move};
+
+use crate::search::{correction::CorrectionHistory, negamax::MoveStack};
 
 const MAX_HISTORY: i32 = 16_384;
 const CONT_HISTORY_PLIES: [usize; 2] = [1, 2];
@@ -9,14 +11,37 @@ const CONT_HISTORY_SIZE: usize = CONT_HISTORY_PLIES.len();
 type FromToTable<T> = [[T; 64]; 64];
 type PieceToTable<T> = [[T; 64]; 6];
 
+pub static mut PERSISTENT_CORRECTION_HISTORY: LazyLock<CorrectionHistory> =
+    LazyLock::new(CorrectionHistory::default);
+
+pub fn clear_persistent() {
+    unsafe {
+        (*PERSISTENT_CORRECTION_HISTORY).clear();
+    }
+}
+
 #[derive(Default)]
 pub struct HistoryHeuristics {
     pub quiet: QuietHistory,
     pub cont: ContinuationHistory,
-    pub corr: super::correction::CorrectionHistory,
+    // pub corr: super::correction::CorrectionHistory,
 }
 
 impl HistoryHeuristics {
+    pub fn correction(&mut self, position: &Chess) -> i32 {
+        unsafe { (*PERSISTENT_CORRECTION_HISTORY).correction(position) }
+    }
+
+    pub fn update_correction(
+        &mut self,
+        position: &Chess,
+        depth: usize,
+        static_eval: i32,
+        best_score: i32,
+    ) {
+        unsafe { (*PERSISTENT_CORRECTION_HISTORY).update(position, depth, static_eval, best_score) }
+    }
+
     #[inline(always)]
     pub fn quiet_history_score(
         &self,
