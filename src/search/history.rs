@@ -17,16 +17,20 @@ pub static mut PERSISTENT_CORRECTION_HISTORY: LazyLock<CorrectionHistory> =
 pub static mut PERSISTENT_CONTINUATION_HISTORY: LazyLock<ContinuationHistory> =
     LazyLock::new(ContinuationHistory::default);
 
+pub static mut PERSISTENT_QUIET_HISTORY: LazyLock<QuietHistory> =
+    LazyLock::new(QuietHistory::default);
+
 pub fn clear_persistent() {
     unsafe {
         (*PERSISTENT_CORRECTION_HISTORY).clear();
         (*PERSISTENT_CONTINUATION_HISTORY).clear();
+        (*PERSISTENT_QUIET_HISTORY).clear();
     }
 }
 
 #[derive(Default)]
 pub struct HistoryHeuristics {
-    pub quiet: QuietHistory,
+    // pub quiet: QuietHistory,
     // pub cont: ContinuationHistory,
     // pub corr: super::correction::CorrectionHistory,
 }
@@ -58,7 +62,7 @@ impl HistoryHeuristics {
         let to = mov.to() as usize;
         let cur_piece = mov.role() as usize - 1;
 
-        let mut score = self.quiet.0[turn][from][to];
+        let mut score = unsafe { PERSISTENT_QUIET_HISTORY.0[turn][from][to] };
 
         for (i, &offset) in CONT_HISTORY_PLIES.iter().enumerate() {
             if ply < offset {
@@ -92,6 +96,10 @@ impl QuietHistory {
 
         let entry = &mut self.0[color as usize][from][to];
         gravity(entry, bonus);
+    }
+
+    fn clear(&mut self) {
+        self.0 = [[[0; 64]; 64]; 2];
     }
 }
 
