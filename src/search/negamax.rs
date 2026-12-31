@@ -6,7 +6,8 @@ use shakmaty::{Chess, Color, Move, MoveList, Position};
 
 use crate::nn::network;
 use crate::search::history::{
-    HistoryHeuristics, PERSISTENT_CONTINUATION_HISTORY, PERSISTENT_QUIET_HISTORY,
+    HistoryHeuristics, PERSISTENT_CAPTURE_HISTORY, PERSISTENT_CONTINUATION_HISTORY,
+    PERSISTENT_QUIET_HISTORY,
 };
 use crate::search::movepicker::MovePicker;
 use crate::search::pv::PVTable;
@@ -400,6 +401,7 @@ impl Negamax {
 
         let mut best_move = None;
         let mut quiets_tried: ArrayVec<Move, MAX_PSUEDO_MOVES> = ArrayVec::new();
+        let mut captures_tried: ArrayVec<Move, MAX_PSUEDO_MOVES> = ArrayVec::new();
 
         for move_index in 0.. {
             let Some((_, mov, passed_0see)) = move_picker.next(self) else {
@@ -415,7 +417,8 @@ impl Negamax {
             }
 
             let is_mate = max.abs() >= crate::search::MATE_THRESHOLD;
-            let is_quiet = !mov.is_capture() && !mov.is_promotion();
+            let is_capture = mov.is_capture();
+            let is_quiet = !is_capture && !mov.is_promotion();
 
             // Move loop pruning
             if !is_root && !pv_node && !in_check && !is_mate {
@@ -677,11 +680,41 @@ impl Negamax {
                     }
                 }
 
+                if is_capture {
+                    let capt_bonus = (250 * depth - 50) as i32;
+                    let tt_bonus = if tt_hit && tt_move == Some(mov) {
+                        66
+                    } else {
+                        0
+                    };
+
+                    unsafe {
+                        (*PERSISTENT_CAPTURE_HISTORY).update(&mov, capt_bonus + tt_bonus);
+                    }
+                }
+
+                // all captures are penalized regardless of the move that caused the cut off
+                for c in &captures_tried {
+                    let capt_maluse = (150 * depth - 75) as i32;
+                    let tt_maluse = if tt_hit && tt_move == Some(*c) {
+                        66
+                    } else {
+                        51
+                    };
+
+                    unsafe {
+                        (*PERSISTENT_CAPTURE_HISTORY).update(c, -(capt_maluse + tt_maluse));
+                    }
+                }
+
                 break;
             }
 
             if is_quiet {
                 quiets_tried.push(mov);
+            }
+            if is_capture {
+                captures_tried.push(mov)
             }
         }
 

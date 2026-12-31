@@ -20,20 +20,20 @@ pub static mut PERSISTENT_CONTINUATION_HISTORY: LazyLock<ContinuationHistory> =
 pub static mut PERSISTENT_QUIET_HISTORY: LazyLock<QuietHistory> =
     LazyLock::new(QuietHistory::default);
 
+pub static mut PERSISTENT_CAPTURE_HISTORY: LazyLock<CaptureHistory> =
+    LazyLock::new(CaptureHistory::default);
+
 pub fn clear_persistent() {
     unsafe {
         (*PERSISTENT_CORRECTION_HISTORY).clear();
         (*PERSISTENT_CONTINUATION_HISTORY).clear();
         (*PERSISTENT_QUIET_HISTORY).clear();
+        (*PERSISTENT_CAPTURE_HISTORY).clear();
     }
 }
 
 #[derive(Default)]
-pub struct HistoryHeuristics {
-    // pub quiet: QuietHistory,
-    // pub cont: ContinuationHistory,
-    // pub corr: super::correction::CorrectionHistory,
-}
+pub struct HistoryHeuristics {}
 
 impl HistoryHeuristics {
     pub fn correction(&mut self, position: &Chess) -> i32 {
@@ -143,6 +143,45 @@ impl ContinuationHistory {
 impl Default for ContinuationHistory {
     fn default() -> Self {
         unsafe { Self(Box::new_zeroed().assume_init()) }
+    }
+}
+
+/// Usage: `capture_history[moved_piece][to_square][captured_piece]`
+pub struct CaptureHistory(PieceToTable<[i32; 6]>);
+impl CaptureHistory {
+    #[inline(always)]
+    pub fn update(&mut self, mov: &Move, bonus: i32) {
+        let Some(captured_piece) = mov.capture() else {
+            return;
+        };
+
+        let moved_piece = mov.role() as usize - 1;
+        let to_square = mov.to() as usize;
+
+        let entry = &mut self.0[moved_piece][to_square][captured_piece as usize - 1];
+        gravity(entry, bonus);
+    }
+
+    #[inline(always)]
+    pub fn score(&self, mov: &Move) -> i32 {
+        let Some(captured_piece) = mov.capture() else {
+            return 0;
+        };
+
+        let moved_piece = mov.role() as usize - 1;
+        let to_square = mov.to() as usize;
+
+        self.0[moved_piece][to_square][captured_piece as usize - 1]
+    }
+
+    fn clear(&mut self) {
+        self.0 = [[[0; 6]; 64]; 6];
+    }
+}
+
+impl Default for CaptureHistory {
+    fn default() -> Self {
+        Self([[[0; 6]; 64]; 6])
     }
 }
 
