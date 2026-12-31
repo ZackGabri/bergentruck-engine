@@ -5,7 +5,7 @@ use arrayvec::ArrayVec;
 use shakmaty::{Chess, Color, Move, MoveList, Position};
 
 use crate::nn::network;
-use crate::search::history::HistoryHeuristics;
+use crate::search::history::{HistoryHeuristics, PERSISTENT_CONTINUATION_HISTORY};
 use crate::search::movepicker::MovePicker;
 use crate::search::pv::PVTable;
 use crate::search::repetition::RepetitionTable;
@@ -650,16 +650,28 @@ impl Negamax {
                     let cont_bonus = (150 * depth - 125) as i32;
 
                     self.histories.quiet.update(turn, &mov, bonus);
-                    self.histories
-                        .cont
-                        .update(&self.stack, turn, ply, &mov, cont_bonus);
+                    unsafe {
+                        (*PERSISTENT_CONTINUATION_HISTORY).update(
+                            &self.stack,
+                            turn,
+                            ply,
+                            &mov,
+                            cont_bonus,
+                        );
+                    }
 
                     // history maluses
                     for q in &quiets_tried {
                         self.histories.quiet.update(turn, q, -bonus);
-                        self.histories
-                            .cont
-                            .update(&self.stack, turn, ply, q, -cont_bonus);
+                        unsafe {
+                            (*PERSISTENT_CONTINUATION_HISTORY).update(
+                                &self.stack,
+                                turn,
+                                ply,
+                                q,
+                                -cont_bonus,
+                            );
+                        }
                     }
                 }
 

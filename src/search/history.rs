@@ -14,6 +14,9 @@ type PieceToTable<T> = [[T; 64]; 6];
 pub static mut PERSISTENT_CORRECTION_HISTORY: LazyLock<CorrectionHistory> =
     LazyLock::new(CorrectionHistory::default);
 
+pub static mut PERSISTENT_CONTINUATION_HISTORY: LazyLock<ContinuationHistory> =
+    LazyLock::new(ContinuationHistory::default);
+
 pub fn clear_persistent() {
     unsafe {
         (*PERSISTENT_CORRECTION_HISTORY).clear();
@@ -23,7 +26,7 @@ pub fn clear_persistent() {
 #[derive(Default)]
 pub struct HistoryHeuristics {
     pub quiet: QuietHistory,
-    pub cont: ContinuationHistory,
+    // pub cont: ContinuationHistory,
     // pub corr: super::correction::CorrectionHistory,
 }
 
@@ -68,7 +71,9 @@ impl HistoryHeuristics {
             let prev_piece = prev.role() as usize - 1;
             let prev_to = prev.to() as usize;
 
-            score += self.cont.0[i][turn][prev_piece][prev_to][cur_piece][to];
+            unsafe {
+                score += PERSISTENT_CONTINUATION_HISTORY.0[i][turn][prev_piece][prev_to][cur_piece][to];
+            }
         }
 
         score
