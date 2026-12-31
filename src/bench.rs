@@ -1,7 +1,7 @@
 use shakmaty::Chess;
 use shakmaty::fen::Fen;
 
-use crate::search::{ASP_ITERS, FAIL_HIGHS, FAIL_LOWS};
+use crate::search::{self, ASP_ITERS, FAIL_HIGHS, FAIL_LOWS};
 use std::sync::atomic::Ordering;
 
 use crate::engine_options;
@@ -86,8 +86,6 @@ fn run_bench(
     verbose: bool,
     max_depth: usize,
 ) -> anyhow::Result<BenchResult> {
-    crate::transposition_table::clear();
-
     FAIL_LOWS.store(0, Ordering::Relaxed);
     FAIL_HIGHS.store(0, Ordering::Relaxed);
     ASP_ITERS.store(0, Ordering::Relaxed);
@@ -96,6 +94,9 @@ fn run_bench(
     let bench_start = minstant::Instant::now();
 
     for (i, fen_string) in BENCH_POSITIONS.iter().enumerate() {
+        search::history::clear_persistent();
+        crate::transposition_table::clear();
+
         let start_time = minstant::Instant::now();
 
         let fen: Fen = fen_string.parse()?;
