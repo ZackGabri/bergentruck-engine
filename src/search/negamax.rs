@@ -402,7 +402,7 @@ impl Negamax {
         let mut quiets_tried: ArrayVec<Move, MAX_PSUEDO_MOVES> = ArrayVec::new();
 
         for move_index in 0.. {
-            let Some((move_score, mov, passed_0see)) = move_picker.next(self) else {
+            let Some((_, mov, passed_0see)) = move_picker.next(self) else {
                 break;
             };
 
@@ -469,22 +469,22 @@ impl Negamax {
                     }
                 }
 
-                // History pruning
-                if is_quiet {
-                    // 2_000_000_000 == hash value
-                    let history = if move_score == 2_000_000_000 {
-                        self.history_score(turn, ply, &mov)
-                    } else {
-                        // this should already be the history_score
-                        move_score
-                    };
-                    // Scale Stockfish's value
-                    let threshold = -4346 * 32 * (depth as i32) / 1024;
-                    if history < threshold {
-                        move_picker.skip_quiets();
-                        continue;
-                    }
-                }
+                // // History pruning
+                // if is_quiet {
+                //     // 2_000_000_000 == hash value
+                //     let history = if move_score == 2_000_000_000 {
+                //         self.history_score(turn, ply, &mov)
+                //     } else {
+                //         // this should already be the history_score
+                //         move_score
+                //     };
+                //     // Scale Stockfish's value
+                //     let threshold = -4346 * 32 * (depth as i32) / 1024;
+                //     if history < threshold {
+                //         move_picker.skip_quiets();
+                //         continue;
+                //     }
+                // }
             }
 
             // Check extension
@@ -583,8 +583,8 @@ impl Negamax {
                     r += f32::from(cut_node); // in a cut-node
 
                     // Reduce less if history is high, more if history is low
-                    let history = self.history_score(turn, ply, &mov) as f32;
-                    r -= history / 6167.0;
+                    // let history = self.history_score(turn, ply, &mov) as f32;
+                    // r -= history / 6167.0;
 
                     // Reduce less if improving, more if not improving, scale based on improvement
                     // if let Some(delta) = self.stack[ply].improving_rate {
