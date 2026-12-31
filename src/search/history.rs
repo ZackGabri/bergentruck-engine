@@ -20,6 +20,7 @@ pub static mut PERSISTENT_CONTINUATION_HISTORY: LazyLock<ContinuationHistory> =
 pub fn clear_persistent() {
     unsafe {
         (*PERSISTENT_CORRECTION_HISTORY).clear();
+        (*PERSISTENT_CONTINUATION_HISTORY).clear();
     }
 }
 
@@ -72,7 +73,8 @@ impl HistoryHeuristics {
             let prev_to = prev.to() as usize;
 
             unsafe {
-                score += PERSISTENT_CONTINUATION_HISTORY.0[i][turn][prev_piece][prev_to][cur_piece][to];
+                score +=
+                    PERSISTENT_CONTINUATION_HISTORY.0[i][turn][prev_piece][prev_to][cur_piece][to];
             }
         }
 
@@ -123,6 +125,10 @@ impl ContinuationHistory {
             let entry = &mut self.0[i][color][prev_piece][prev_to][cur_piece][cur_to];
             gravity(entry, bonus);
         }
+    }
+
+    fn clear(&mut self) {
+        self.0 = unsafe { Box::new_zeroed().assume_init() }
     }
 }
 
