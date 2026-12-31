@@ -583,8 +583,8 @@ impl Negamax {
                     r += f32::from(cut_node); // in a cut-node
 
                     // Reduce less if history is high, more if history is low
-                    // let history = self.history_score(turn, ply, &mov) as f32;
-                    // r -= history / 6167.0;
+                    let history = self.history_score(turn, ply, &mov) as f32;
+                    r -= history / 6167.0;
 
                     // Reduce less if improving, more if not improving, scale based on improvement
                     // if let Some(delta) = self.stack[ply].improving_rate {
