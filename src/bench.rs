@@ -61,7 +61,7 @@ const BENCH_POSITIONS: [&str; 50] = [
 ];
 
 pub const DEFAULT_BENCH_DEPTH: usize = 12;
-const BENCH_HASH: usize = 128;
+const BENCH_HASH: usize = 16;
 
 struct BenchResult {
     nodes: u64,
@@ -91,7 +91,7 @@ fn run_bench(
     ASP_ITERS.store(0, Ordering::Relaxed);
 
     let mut total_nodes = 0;
-    let bench_start = minstant::Instant::now();
+    let mut total_duration_ms = 0;
 
     for (i, fen_string) in BENCH_POSITIONS.iter().enumerate() {
         search::history::clear_persistent();
@@ -112,6 +112,7 @@ fn run_bench(
 
         let duration = start_time.elapsed();
         total_nodes += node_count;
+        total_duration_ms += duration.as_millis();
 
         if verbose {
             println!(
@@ -126,7 +127,7 @@ fn run_bench(
 
     Ok(BenchResult {
         nodes: total_nodes,
-        millis: bench_start.elapsed().as_millis(),
+        millis: total_duration_ms,
         fail_lows: FAIL_LOWS.load(Ordering::Relaxed),
         fail_highs: FAIL_HIGHS.load(Ordering::Relaxed),
         asp_iters: ASP_ITERS.load(Ordering::Relaxed),
