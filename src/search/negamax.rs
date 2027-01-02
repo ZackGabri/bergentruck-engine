@@ -108,9 +108,6 @@ impl Negamax {
         cut_node: bool,
     ) -> i32 {
         if ply == 0 {
-            //unsafe {
-            //    (&*(&raw const PERSISTENT_QUIET_HISTORY)).print_stats();
-            //}
             self.accumulators[0] = network::refresh(position);
             self.stack[0].hash = position.zobrist_hash(shakmaty::EnPassantMode::Legal);
         }
