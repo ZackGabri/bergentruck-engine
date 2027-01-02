@@ -521,8 +521,7 @@ impl Negamax {
                     extension += i32::from(double_extend);
 
                     // Triple extension
-                    let triple_margin = 48 + 98 * pv_node as i32;
-                    let triple_extend = is_quiet && score < sbeta - triple_margin;
+                    let triple_extend = !pv_node && is_quiet && score < sbeta - 48;
                     extension += i32::from(triple_extend);
                 } else if !pv_node && score >= beta {
                     // Multicut, i think.
