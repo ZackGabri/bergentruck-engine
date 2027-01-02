@@ -86,6 +86,53 @@ impl HistoryHeuristics {
     }
 }
 
+// Debug
+fn print_stats(name: &str, values: impl Iterator<Item = i32>) {
+    let mut values: Vec<i32> = values.collect();
+
+    if values.is_empty() {
+        return;
+    }
+
+    values.sort_unstable();
+    let n = values.len();
+
+    let percentile = |p: f64| -> f64 {
+        let index = p * (n - 1) as f64;
+        let lower = index.floor() as usize;
+        let upper = index.ceil() as usize;
+        let fraction = index.fract();
+
+        values[lower] as f64 * (1.0 - fraction) + values[upper] as f64 * fraction
+    };
+
+    let mean = values.iter().map(|&v| v as f64).sum::<f64>() / n as f64;
+
+    let variance = values
+        .iter()
+        .map(|&v| (v as f64 - mean).powi(2))
+        .sum::<f64>()
+        / n as f64;
+
+    println!(
+        "{name} (n={n})\n\
+            Min:    {:>10}\n\
+            Q1:     {:>10.2}\n\
+            Median: {:>10.2}\n\
+            Q3:     {:>10.2}\n\
+            Max:    {:>10}\n\
+            Mean:   {:>10.2}\n\
+            SD:     {:>10.2}\n",
+        values[0],
+        percentile(0.25),
+        percentile(0.50),
+        percentile(0.75),
+        values[n - 1],
+        mean,
+        variance.sqrt(),
+    );
+}
+
 /// Usage: `[color][from][to]`
 pub struct QuietHistory([FromToTable<i32>; 2]);
 impl QuietHistory {
@@ -100,6 +147,18 @@ impl QuietHistory {
 
     fn clear(&mut self) {
         self.0 = [[[0; 64]; 64]; 2];
+    }
+
+    // Debug
+    #[allow(unused)]
+    pub fn print_stats(&self) {
+        let values = self.0.iter().flatten().flatten().copied();
+
+        // print_stats("Quiet History (all)", values.clone());
+        print_stats(
+            "Quiet History (nonzero)",
+            values.filter(|&v| v != 0),
+        );
     }
 }
 
