@@ -27,6 +27,12 @@ pub fn clear_persistent() {
     }
 }
 
+pub fn decay_history() {
+    unsafe {
+        (*QUIET_HISTORY).decay();
+    }
+}
+
 #[inline(always)]
 pub fn quiet_history_score(stack: &MoveStack, turn: usize, ply: usize, mov: &Move) -> i32 {
     let from = mov.from().unwrap() as usize;
@@ -116,6 +122,13 @@ impl QuietHistory {
 
     fn clear(&mut self) {
         self.0 = [[[0; 64]; 64]; 2];
+    }
+
+    fn decay(&mut self) {
+        for history_score in self.0.as_flattened_mut().as_flattened_mut() {
+            // Decay history scores by 25%
+            *history_score = (*history_score * 3) / 4
+        }
     }
 
     // Debug

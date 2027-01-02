@@ -101,6 +101,7 @@ pub fn search(
     negamax.stop = stop;
 
     transposition_table::inc_age();
+    history::decay_history();
 
     let max_depth = max_depth.unwrap_or_else(|| {
         if infinite || max_hard_nodes.is_some() || hard_deadline.is_some() {
