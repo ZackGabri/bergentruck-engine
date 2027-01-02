@@ -483,7 +483,7 @@ impl Negamax {
                     };
 
                     // Scale hobbes's value
-                    let threshold = 87 + -1024 * depth as i32 * depth as i32;
+                    let threshold = 87 + -1024 * depth as i32 * depth as i32; 
                     if history < threshold {
                         move_picker.skip_quiets();
                         continue;
