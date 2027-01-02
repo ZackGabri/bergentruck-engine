@@ -108,6 +108,9 @@ impl Negamax {
         cut_node: bool,
     ) -> i32 {
         if ply == 0 {
+            //unsafe {
+            //    (&*(&raw const PERSISTENT_QUIET_HISTORY)).print_stats();
+            //}
             self.accumulators[0] = network::refresh(position);
             self.stack[0].hash = position.zobrist_hash(shakmaty::EnPassantMode::Legal);
         }
@@ -480,7 +483,7 @@ impl Negamax {
                     };
 
                     // Scale hobbes's value
-                    let threshold = 87 + -2370 * depth as i32 * depth as i32;
+                    let threshold = 87 + -1024 * depth as i32 * depth as i32;
                     if history < threshold {
                         move_picker.skip_quiets();
                         continue;
