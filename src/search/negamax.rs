@@ -520,7 +520,7 @@ impl Negamax {
                     let double_extend = !pv_node && score < sbeta - 32;
                     extension += i32::from(double_extend);
 
-                    // Triple extension
+                    // Triple extension 
                     let triple_extend = !pv_node && is_quiet && score < sbeta - 48;
                     extension += i32::from(triple_extend);
                 } else if !pv_node && score >= beta {
