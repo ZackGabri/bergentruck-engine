@@ -5,9 +5,7 @@ use arrayvec::ArrayVec;
 use shakmaty::{Chess, Color, Move, MoveList, Position};
 
 use crate::nn::network;
-use crate::search::history::{
-    HistoryHeuristics, PERSISTENT_CONTINUATION_HISTORY, PERSISTENT_QUIET_HISTORY,
-};
+use crate::search::history::{self, CONTINUATION_HISTORY, CORRECTION_HISTORY, QUIET_HISTORY};
 use crate::search::movepicker::MovePicker;
 use crate::search::pv::PVTable;
 use crate::search::repetition::RepetitionTable;
@@ -64,7 +62,6 @@ pub type MoveStack = [MoveStackEntry; MAX_PLY];
 pub struct Negamax {
     pub node_count: u64,
     pub repetition: RepetitionTable,
-    pub histories: HistoryHeuristics,
     pub stack: MoveStack,
 
     accumulators: Box<[[network::Accumulator; 2]; MAX_PLY]>,
@@ -81,7 +78,6 @@ impl Negamax {
         Self {
             node_count: 0,
             repetition: RepetitionTable::new(),
-            histories: HistoryHeuristics::default(),
             stack: [MoveStackEntry::default(); MAX_PLY],
             accumulators: vec![[network::Accumulator::default(); 2]; MAX_PLY]
                 .into_boxed_slice()
@@ -205,7 +201,7 @@ impl Negamax {
             } else {
                 self.static_eval(position, ply)
             };
-            let correction = self.histories.correction(position);
+            let correction = unsafe { (*CORRECTION_HISTORY).correction(position) };
             let eval = raw + correction;
 
             self.stack[ply].static_eval = Some(eval);
@@ -480,7 +476,7 @@ impl Negamax {
                     };
 
                     // Scale hobbes's value
-                    let threshold = 87 + -1024 * depth as i32 * depth as i32; 
+                    let threshold = 87 + -1024 * depth as i32 * depth as i32;
                     if history < threshold {
                         move_picker.skip_quiets();
                         continue;
@@ -653,27 +649,15 @@ impl Negamax {
                     let cont_bonus = (150 * depth - 125) as i32;
 
                     unsafe {
-                        (*PERSISTENT_QUIET_HISTORY).update(turn, &mov, bonus);
-                        (*PERSISTENT_CONTINUATION_HISTORY).update(
-                            &self.stack,
-                            turn,
-                            ply,
-                            &mov,
-                            cont_bonus,
-                        );
+                        (*QUIET_HISTORY).update(turn, &mov, bonus);
+                        (*CONTINUATION_HISTORY).update(&self.stack, turn, ply, &mov, cont_bonus);
                     }
 
                     // history maluses
                     for q in &quiets_tried {
                         unsafe {
-                            (*PERSISTENT_QUIET_HISTORY).update(turn, q, -bonus);
-                            (*PERSISTENT_CONTINUATION_HISTORY).update(
-                                &self.stack,
-                                turn,
-                                ply,
-                                q,
-                                -cont_bonus,
-                            );
+                            (*QUIET_HISTORY).update(turn, q, -bonus);
+                            (*CONTINUATION_HISTORY).update(&self.stack, turn, ply, q, -cont_bonus);
                         }
                     }
                 }
@@ -701,7 +685,9 @@ impl Negamax {
                 && !(bound == TTBound::Upper && max >= eval)
                 && max.abs() < MATE_THRESHOLD
             {
-                self.histories.update_correction(position, depth, raw, max);
+                unsafe {
+                    (*CORRECTION_HISTORY).update(position, depth, raw, max);
+                }
             }
 
             transposition_table::put(
@@ -723,8 +709,7 @@ impl Negamax {
 
     #[inline(always)]
     pub fn history_score(&self, turn: Color, ply: usize, mov: &Move) -> i32 {
-        self.histories
-            .quiet_history_score(&self.stack, turn as usize, ply, mov)
+        history::quiet_history_score(&self.stack, turn as usize, ply, mov)
     }
 
     #[inline(always)]

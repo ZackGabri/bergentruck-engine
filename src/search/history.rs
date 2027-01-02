@@ -1,6 +1,6 @@
 use std::sync::LazyLock;
 
-use shakmaty::{Chess, Color, Move};
+use shakmaty::{Color, Move};
 
 use crate::search::{correction::CorrectionHistory, negamax::MoveStack};
 
@@ -11,79 +11,48 @@ const CONT_HISTORY_SIZE: usize = CONT_HISTORY_PLIES.len();
 type FromToTable<T> = [[T; 64]; 64];
 type PieceToTable<T> = [[T; 64]; 6];
 
-pub static mut PERSISTENT_CORRECTION_HISTORY: LazyLock<CorrectionHistory> =
+pub static mut CORRECTION_HISTORY: LazyLock<CorrectionHistory> =
     LazyLock::new(CorrectionHistory::default);
 
-pub static mut PERSISTENT_CONTINUATION_HISTORY: LazyLock<ContinuationHistory> =
+pub static mut CONTINUATION_HISTORY: LazyLock<ContinuationHistory> =
     LazyLock::new(ContinuationHistory::default);
 
-pub static mut PERSISTENT_QUIET_HISTORY: LazyLock<QuietHistory> =
-    LazyLock::new(QuietHistory::default);
+pub static mut QUIET_HISTORY: LazyLock<QuietHistory> = LazyLock::new(QuietHistory::default);
 
 pub fn clear_persistent() {
     unsafe {
-        (*PERSISTENT_CORRECTION_HISTORY).clear();
-        (*PERSISTENT_CONTINUATION_HISTORY).clear();
-        (*PERSISTENT_QUIET_HISTORY).clear();
+        (*CORRECTION_HISTORY).clear();
+        (*CONTINUATION_HISTORY).clear();
+        (*QUIET_HISTORY).clear();
     }
 }
 
-#[derive(Default)]
-pub struct HistoryHeuristics {
-    // pub quiet: QuietHistory,
-    // pub cont: ContinuationHistory,
-    // pub corr: super::correction::CorrectionHistory,
-}
+#[inline(always)]
+pub fn quiet_history_score(stack: &MoveStack, turn: usize, ply: usize, mov: &Move) -> i32 {
+    let from = mov.from().unwrap() as usize;
+    let to = mov.to() as usize;
+    let cur_piece = mov.role() as usize - 1;
 
-impl HistoryHeuristics {
-    pub fn correction(&mut self, position: &Chess) -> i32 {
-        unsafe { (*PERSISTENT_CORRECTION_HISTORY).correction(position) }
-    }
+    let mut score = unsafe { QUIET_HISTORY.0[turn][from][to] };
 
-    pub fn update_correction(
-        &mut self,
-        position: &Chess,
-        depth: usize,
-        static_eval: i32,
-        best_score: i32,
-    ) {
-        unsafe { (*PERSISTENT_CORRECTION_HISTORY).update(position, depth, static_eval, best_score) }
-    }
-
-    #[inline(always)]
-    pub fn quiet_history_score(
-        &self,
-        stack: &MoveStack,
-        turn: usize,
-        ply: usize,
-        mov: &Move,
-    ) -> i32 {
-        let from = mov.from().unwrap() as usize;
-        let to = mov.to() as usize;
-        let cur_piece = mov.role() as usize - 1;
-
-        let mut score = unsafe { PERSISTENT_QUIET_HISTORY.0[turn][from][to] };
-
-        for (i, &offset) in CONT_HISTORY_PLIES.iter().enumerate() {
-            if ply < offset {
-                continue;
-            }
-
-            let Some(prev) = stack[ply - offset].mov else {
-                continue;
-            };
-
-            let prev_piece = prev.role() as usize - 1;
-            let prev_to = prev.to() as usize;
-
-            unsafe {
-                score +=
-                    PERSISTENT_CONTINUATION_HISTORY.0[i][turn][prev_piece][prev_to][cur_piece][to];
-            }
+    for (i, &offset) in CONT_HISTORY_PLIES.iter().enumerate() {
+        if ply < offset {
+            continue;
         }
 
-        score
+        let Some(prev) = stack[ply - offset].mov else {
+            continue;
+        };
+
+        let prev_piece = prev.role() as usize - 1;
+        let prev_to = prev.to() as usize;
+
+        unsafe {
+            score += CONTINUATION_HISTORY.0[i][turn][prev_piece][prev_to][cur_piece][to];
+        }
     }
+
+    score
 }
 
 // Debug
@@ -155,10 +124,7 @@ impl QuietHistory {
         let values = self.0.iter().flatten().flatten().copied();
 
         // print_stats("Quiet History (all)", values.clone());
-        print_stats(
-            "Quiet History (nonzero)",
-            values.filter(|&v| v != 0),
-        );
+        print_stats("Quiet History (nonzero)", values.filter(|&v| v != 0));
     }
 }
 
